@@ -9,6 +9,7 @@ import argparse
 import datetime as dt
 import hashlib
 import json
+import locale
 import os
 import re
 import shutil
@@ -18,7 +19,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 MARKER = Path(".optimus") / "workspace.json"
 RUNTIME = Path(".optimus") / "runtime"
 DEFAULT_ROOT = "OptimusWorkspaces"
@@ -89,6 +90,17 @@ def fingerprint(repo):
             return None
         parts.append(result.stdout)
     return hashlib.sha256("\0".join(parts).encode("utf-8", "replace")).hexdigest()
+
+
+def system_language():
+    """Language code of the user's system, so that a bare command is answered in the right language."""
+    code = None
+    if os.name == "nt":
+        import ctypes
+        code = locale.windows_locale.get(ctypes.windll.kernel32.GetUserDefaultUILanguage())
+    code = code or os.environ.get("LC_ALL") or os.environ.get("LC_MESSAGES") or os.environ.get("LANG") or "en"
+    code = re.split(r"[_.\-@]", code)[0].lower()
+    return code if re.fullmatch(r"[a-z]{2,3}", code) else "en"
 
 
 def cli_command(ws):
@@ -226,6 +238,7 @@ def cmd_init(a):
     write_settings(ws)
     write_editor_file(ws)
     print(f"Workspace {'created' if fresh else 'updated'}: {ws}")
+    print(f"User's system language: {system_language()}")
     if re.search(r"onedrive|dropbox|google drive|icloud", str(ws), re.I):
         print("WARNING: this folder looks cloud-synced. Client knowledge would leave this machine.")
     print("Next: start Claude Code in that folder. In VS Code: File > Open Workspace from File, "
@@ -269,6 +282,14 @@ def cmd_mode(a):
     print(f"Mode: {a.mode}")
 
 
+def cmd_language(a):
+    ws = current_workspace()
+    cfg = load(ws)
+    cfg["language"] = a.code.lower()
+    write_json(ws / MARKER, cfg)
+    print(f"Language: {cfg['language']}")
+
+
 def cmd_task(a):
     ws = current_workspace()
     cfg = load(ws)
@@ -307,6 +328,8 @@ def describe(ws):
     by_type = {t: sum(1 for c in claims.values() if c["type"] == t) for t in sorted(CLAIM_TYPES)}
     lines = [f"Workspace: {ws.as_posix()} (client {cfg['client']}, runtime {VERSION})",
              f"Optimus CLI: {cli_command(ws)}",
+             f"Language: {cfg.get('language') or system_language()} (write everything to the user in it, "
+             "including questions and their options, unless the user writes in another)",
              f"Mode: {cfg['mode']}"]
     for name, repo in cfg["repos"].items():
         state = "" if Path(repo["path"]).is_dir() else " (MISSING on this machine)"
@@ -889,6 +912,8 @@ def main(argv=None):
     p.add_argument("path", nargs="?")
     p = add("mode", cmd_mode, "switch onboarding explanations on or off")
     p.add_argument("mode", choices=["normal", "onboarding"])
+    p = add("language", cmd_language, "remember the language to use with the user")
+    p.add_argument("code", help="for example pl or en")
     p = add("task", cmd_task, "allow or stop edits in a client repository")
     p.add_argument("action", choices=["open", "close"])
     p.add_argument("key", nargs="?")

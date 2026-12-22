@@ -12,7 +12,9 @@ If the session context has no "Optimus CLI" line, Claude was not started in a cl
 protections are off. Say so, explain how to open it (`<client>.code-workspace` in VS Code) and stop.
 
 Start with `<Optimus CLI> status --plugin "${CLAUDE_PLUGIN_ROOT}"` (the CLI command is in the
-session context). With no input, look for unregistered files in `sources/inbox/`.
+session context). With no input, look for unregistered files in `sources/inbox/`. If there are none, ask
+with the question picker what the user wants to add: a document, meeting notes, a repository or database,
+or an existing Claude project. Then say exactly what to paste or where to put the file, and wait.
 
 1. **Register the source** so every claim can point to it:
    `<Optimus CLI> source add "<title>" --kind document --file "<path>"`. For a meeting or a
@@ -60,6 +62,10 @@ give the user the one message to paste.
 Register what you used with its link as `--origin`.
 Its answers were written by a model, so record them as `assumed` until a document, code or data
 supports them, and note who confirmed what a person decided there.
+
+If a contradiction can be settled by the user right now, ask about it with the question picker, one at a
+time, most important first and at most three: both versions as options, with source and date, and "ask the
+client" as the last option.
 
 Finish with what is new, what changed or conflicts and why it matters, and the questions worth
 asking next. Skip what merely confirmed.

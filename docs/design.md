@@ -59,6 +59,9 @@ knowledge validation. It needs no Claude account.
 and that the question about a change task reaches the user, in three permission modes. It speaks the same
 protocol as the VS Code extension; pass the extension's own `claude.exe` to test that one.
 
+`python tests/e2e/interactive.py [path to claude]` plays a Polish-speaking user through `/optimus:init` and
+checks that it asks one question at a time, in Polish.
+
 `python tests/e2e/run.py` runs real Claude sessions on two invented projects, a clinic with SQL
 procedures and an energy grid with Python and SQL models, with defects planted in both. It also gives the
 same tickets to Claude without the plugin. It costs tokens. Text checks in it are approximate, so read

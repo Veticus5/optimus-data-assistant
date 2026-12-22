@@ -38,8 +38,9 @@ you use a command.
 1. In any Claude conversation type `/optimus:init acme`. It creates `~/OptimusWorkspaces/acme`; you can
    name another folder.
 2. In VS Code choose File > Open Workspace from File and pick `acme.code-workspace` in that folder. Trust
-   it, open the Claude panel and run `/optimus:init` again. It asks which documents, repository, database
-   and tickets you can already reach, and connects them. Nothing is required.
+   it, open the Claude panel and run `/optimus:init` again. It takes you through five
+   short questions, one at a time: repository, documents, database, tickets, first topic. Each says what to
+   give and why, and "not yet" is always an answer.
 3. It learns one business area, the one your first ticket is about.
 4. Start: `/optimus:ticket ABC-123`, or paste the ticket.
 
@@ -82,6 +83,8 @@ To bring conclusions from a chat back, paste them or save them to `sources/inbox
 | `/optimus:change` | Changes procedures, tables and SQL with a before and after comparison |
 
 You can also just talk: ask about the project, or paste meeting notes.
+
+Optimus writes in the language of your system. To change it, just say so ("answer in English").
 
 ## The client folder
 
