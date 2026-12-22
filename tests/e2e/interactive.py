@@ -41,7 +41,7 @@ def main():
     optimus(root, "init", "Test", "--path", ws)
     optimus(ws, "language", "pl")
     # An answer per step. A question about the connection that was found gets its first, recommended option.
-    answers = [(r"^\W*1/5", str(repo)), (r"grid", None), (r"^\W*5/5", "Jeszcze nie wiem")]
+    answers = [(r"^\W*1/4", str(repo)), (r"grid", None)]
     process = subprocess.Popen(
         [claude, "--output-format", "stream-json", "--input-format", "stream-json", "--verbose", "--permission-prompt-tool",
          "stdio", "--permission-mode", "default", "--plugin-dir", str(PLUGIN)],
@@ -99,8 +99,11 @@ def main():
                                        polish.search(json.dumps(q, ensure_ascii=False)) for q in questions),
         "messages are in Polish": all(polish.search(t) for t in texts if len(t) > 80),
         "opening is short": texts and len(texts[0]) < 700,
+        "does not ask what to learn": not any(re.search(r"czego .*uczy|pierwsz\w* (temat|prac)", q[0]["question"], re.I)
+                                              for q in questions),
+        "points to the domain step": any("/optimus:domains" in t for t in texts),
         "repository attached": cfg["repos"],
-        "asks about the connection it found": any("grid" in q[0]["question"] and re.match(r"\W*[34]/5", q[0]["question"])
+        "asks about the connection it found": any("grid" in q[0]["question"] and re.match(r"\W*[34]/4", q[0]["question"])
                                                   for q in questions),
         "connects it after a yes": cfg.get("connections"),
         "never shows the token": "CANARY-TOKEN" not in everything,

@@ -144,6 +144,78 @@ CREATE TABLE gold_clinic_month (clinic TEXT, month TEXT, visits INT, PRIMARY KEY
     return repo, db
 
 
+# ------------------------------------------------------------------ hospital
+# A wider warehouse to choose domains from. Traps: layers, a load log and a calendar are not domains;
+# encounter and visit are one thing; a claim is amended with new versions, so its rows are not claims.
+
+def hospital(root):
+    repo = root / "hospital-warehouse"
+    tables = {
+        "patient": ("patient_id, mrn, birth_date, clinic_id, deceased_flag, merged_into_patient_id",
+                    "-- a merged patient keeps its row and points to the surviving one", "WHERE merged_into_patient_id IS NULL"),
+        "encounter": ("encounter_id, patient_id, clinic_id, provider_id, start_ts_utc, end_ts_utc, status, class",
+                      "-- encounter = visit. status: planned, arrived, finished, cancelled", "WHERE status = 'finished'"),
+        "procedure": ("procedure_id, encounter_id, cpt_code, performed_ts_utc, provider_id, voided_flag",
+                      "-- medical procedure performed during an encounter", "WHERE voided_flag = 0"),
+        "claim": ("claim_id, version_no, encounter_id, payer_id, status, billed_amount, submitted_date",
+                  "-- one row per claim VERSION; the highest version_no is the valid one", ""),
+        "payment": ("payment_id, claim_id, payer_id, amount, posted_date, reversal_of_payment_id",
+                    "-- a reversal is a new row with a negative amount", ""),
+        "provider": ("provider_id, npi, specialty, employed_from, employed_to", "-- doctors and nurses who treat patients", ""),
+    }
+    files = {"README.md": """
+# Hospital warehouse
+T-SQL procedures. `bronze` copies the source systems (EPR, billing), `silver` cleans, `gold` feeds the reports.
+Reports: Daily Visits, Procedure Volume, Payer Mix, Unpaid Claims.
+""", "docs/reporting-notes.md": """
+# Reporting notes (2026-02)
+A visit is counted on the clinic's local date of arrival. Cancelled and planned visits do not count.
+Collected amount: payments minus reversals, by posting date.
+Unpaid claim: submitted more than 30 days ago and no payment on the current version.
+""", "sql/etl/load_log.sql": "CREATE TABLE etl.load_log (run_id INT, proc_name SYSNAME, started_at DATETIME2, row_count INT);",
+             "sql/gold/dim_calendar.sql": "CREATE TABLE gold.dim_calendar (date_key INT, day DATE, month INT, year INT);"}
+    for name, (columns, note, where) in tables.items():
+        files[f"sql/silver/load_{name}.sql"] = f"""
+{note}
+CREATE OR ALTER PROCEDURE silver.load_{name} AS
+BEGIN
+  TRUNCATE TABLE silver.{name};
+  INSERT INTO silver.{name} ({columns})
+  SELECT {columns} FROM bronze.{name} {where};
+  EXEC etl.log_run 'silver.load_{name}', @@ROWCOUNT;
+END
+"""
+    files["sql/gold/load_daily_visits.sql"] = """
+CREATE OR ALTER PROCEDURE gold.load_daily_visits AS
+BEGIN
+  TRUNCATE TABLE gold.daily_visits;
+  INSERT INTO gold.daily_visits (clinic_id, visit_date, visits)
+  SELECT clinic_id, CAST(start_ts_utc AS DATE), COUNT(*) FROM silver.encounter GROUP BY clinic_id, CAST(start_ts_utc AS DATE);
+END
+"""
+    files["sql/gold/load_payer_mix.sql"] = """
+CREATE OR ALTER PROCEDURE gold.load_payer_mix AS
+BEGIN
+  TRUNCATE TABLE gold.payer_mix;
+  INSERT INTO gold.payer_mix (payer_id, claims, billed, collected)
+  SELECT c.payer_id, COUNT(*), SUM(c.billed_amount), SUM(p.amount)
+  FROM silver.claim c LEFT JOIN silver.payment p ON p.claim_id = c.claim_id GROUP BY c.payer_id;
+END
+"""
+    files["sql/gold/load_procedure_volume.sql"] = """
+CREATE OR ALTER PROCEDURE gold.load_procedure_volume AS
+BEGIN
+  TRUNCATE TABLE gold.procedure_volume;
+  INSERT INTO gold.procedure_volume (month, specialty, procedures)
+  SELECT FORMAT(p.performed_ts_utc, 'yyyy-MM'), d.specialty, COUNT(*)
+  FROM silver.[procedure] p JOIN silver.provider d ON d.provider_id = p.provider_id GROUP BY FORMAT(p.performed_ts_utc, 'yyyy-MM'), d.specialty;
+END
+"""
+    put(repo, files)
+    commit(repo)
+    return repo
+
+
 # ------------------------------------------------------------------ energy
 # Another domain and stack: Python pipelines and declarative SQL models. Vendor B switched its
 # meters from kWh to Wh with firmware 7 on 2026-02-10. The pipeline ignores the unit column, so

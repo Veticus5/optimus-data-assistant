@@ -19,7 +19,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-VERSION = "0.4.0"
+VERSION = "0.5.0"
 MARKER = Path(".optimus") / "workspace.json"
 RUNTIME = Path(".optimus") / "runtime"
 DEFAULT_ROOT = "OptimusWorkspaces"
@@ -134,6 +134,24 @@ How this project works technically. Write "unknown" instead of guessing.
 
 Claims about the business and the data flow. Format: see any record below or run `check`.
 """,
+    "knowledge/domains.md": """# Domains
+
+The main things this project is about, one spec each. `/optimus:domains` fills this map.
+
+| Domain | What one is | Main objects | Related to | Spec |
+| --- | --- | --- | --- | --- |
+""",
+    "openspec/config.yaml": """schema: spec-driven
+
+context: |
+  Specs of the main business domains of one client's data project. They say what the data
+  means, in business terms. The client's repository is elsewhere and is not described here.
+
+rules:
+  specs:
+    - Requirements say what the data means, not which SQL builds it
+    - Every requirement has an "Evidence" line with claim ids from knowledge/
+""",
     "knowledge/glossary.md": "# Glossary\n\nBusiness terms, what one of each means, and what it is often confused with.\n",
     "knowledge/data-map.md": "# Data map\n\nTables and procedures: what one row means, keys, filters, what feeds them, what reads them.\n",
     "knowledge/rules.md": "# Business rules\n\nWhat should happen, with scope and exceptions.\n",
@@ -151,7 +169,7 @@ before it works on a ticket, so this is the place to extend it for this client.
 Your own standing preferences for this client go here. Optimus never overwrites this file.
 """,
 }
-FOLDERS = ["knowledge", "playbooks", "sources/inbox", "tasks", "outputs"]
+FOLDERS = ["knowledge", "openspec/specs", "playbooks", "sources/inbox", "tasks", "outputs"]
 
 
 def slugify(name):
@@ -215,6 +233,15 @@ def write_editor_file(ws):
     write_json(path, data)
 
 
+def write_templates(ws):
+    """Create what is missing, also in a workspace made by an earlier version. Never overwrites."""
+    for folder in [".optimus", *FOLDERS]:
+        (ws / folder).mkdir(parents=True, exist_ok=True)
+    for name, text in TEMPLATES.items():
+        if not (ws / name).exists():
+            (ws / name).write_text(text, encoding="utf-8")
+
+
 def cmd_init(a):
     slug = slugify(a.client)
     ws = Path(a.path).expanduser() if a.path else Path.home() / DEFAULT_ROOT / slug
@@ -229,14 +256,9 @@ def cmd_init(a):
     fresh = not (ws / MARKER).exists()
     if fresh and ws.exists() and any((ws / n).exists() for n in (".claude", "CLAUDE.md", "knowledge")):
         raise UserError(f"{ws} already holds Claude or knowledge files. Choose an empty folder.")
-    for folder in [".optimus", *FOLDERS]:
-        (ws / folder).mkdir(parents=True, exist_ok=True)
+    write_templates(ws)
     if fresh:
-        write_json(ws / MARKER, {"client": slug, "created": today(), "mode": "normal",
-                                 "repos": {}, "task": None})
-    for name, text in TEMPLATES.items():
-        if not (ws / name).exists():
-            (ws / name).write_text(text, encoding="utf-8")
+        write_json(ws / MARKER, {"client": slug, "created": today(), "repos": {}, "task": None})
     install_runtime(ws, Path(__file__).resolve().parent)
     write_settings(ws)
     write_editor_file(ws)
@@ -278,14 +300,6 @@ def cmd_repo(a):
     write_settings(ws)
     write_editor_file(ws)
     print(note)
-
-
-def cmd_mode(a):
-    ws = current_workspace()
-    cfg = load(ws)
-    cfg["mode"] = a.mode
-    write_json(ws / MARKER, cfg)
-    print(f"Mode: {a.mode}")
 
 
 def cmd_language(a):
@@ -343,8 +357,7 @@ def describe(ws):
     lines = [f"Workspace: {ws.as_posix()} (client {cfg['client']}, runtime {VERSION})",
              f"Optimus CLI: {cli_command(ws)}",
              f"Language: {cfg.get('language') or system_language()} (write everything to the user in it, "
-             "including questions and their options, unless the user writes in another)",
-             f"Mode: {cfg['mode']}"]
+             "including questions and their options, unless the user writes in another)"]
     for name, repo in cfg["repos"].items():
         state = "" if Path(repo["path"]).is_dir() else " (MISSING on this machine)"
         lines.append(f"Repository {name}: {repo['path']}{state}")
@@ -356,6 +369,11 @@ def describe(ws):
         " (tools mcp__<name>__*, loaded when a conversation starts)" if links else ""))
     lines.append(f"Change task: {cfg['task']['key']} open on {cfg['task']['repo']}" if cfg["task"]
                  else "Change task: none, repositories are read-only")
+    own = [name for name, _ in domain_specs(ws)]
+    team = [m for m in REPO_REF.findall(read_text(ws / "knowledge/domains.md")) if m[1].endswith(".md")]
+    lines.append(f"Domains: {len(own)} specs in openspec/specs ({', '.join(own) or 'none'})"
+                 + (f", {len(team)} specs kept by the team, see knowledge/domains.md" if team else "")
+                 + ("" if own or team else ". Next step before tickets: /optimus:domains"))
     disputed = sum(1 for c in claims.values() if c.get("status") == "disputed")
     open_q = sum(1 for q in questions.values() if q.get("status") == "open")
     lines.append(f"Knowledge: {len(records['S'])} sources, claims {by_type}, "
@@ -373,6 +391,7 @@ def cmd_status(a):
             print("Runtime refreshed from the installed plugin.")
             # Let the new version write its own settings and report its own state.
             return subprocess.run([sys.executable, str(ws / RUNTIME / "optimus.py"), "status"], cwd=ws).returncode
+    write_templates(ws)
     write_settings(ws)
     write_editor_file(ws)
     print(describe(ws))
@@ -427,6 +446,57 @@ def refs(text, kind):
 REPO_REF = re.compile(r"repo:([^/\s,]+)/([^@,]+)@([0-9a-fA-F]{7,40})")
 
 
+def read_text(path):
+    return path.read_text(encoding="utf-8") if path.is_file() else ""
+
+
+def domain_specs(ws):
+    """(domain, path) of every spec, in the folder layout OpenSpec uses."""
+    root = ws / "openspec" / "specs"
+    return [(p.parent.relative_to(root).as_posix(), p) for p in sorted(root.rglob("spec.md")) if p.parent != root]
+
+
+def check_specs(ws, claims, stale):
+    """OpenSpec's own rules, so that they hold without its program, and evidence for each requirement."""
+    errors, warnings, specs = [], [], domain_specs(ws)
+    for name, path in specs:
+        text = read_text(path)
+        if not re.search(r"^## Purpose\s*\n+(?!#)\S.{49,}", text, re.M | re.S):
+            errors.append(f"spec {name}: needs a ## Purpose section of at least a sentence or two")
+        part = re.search(r"^## Requirements\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
+        requirements = re.split(r"^### Requirement:\s*", part[1], flags=re.M)[1:] if part else []
+        if not requirements:
+            errors.append(f"spec {name}: needs ## Requirements with at least one ### Requirement: heading")
+        for block in requirements:
+            at = f"spec {name}, {block.splitlines()[0].strip()!r}"
+            body, *scenarios = re.split(r"^#### Scenario:", block, flags=re.M)
+            if not re.search(r"\b(SHALL|MUST)\b", "\n".join(body.splitlines()[1:])):
+                errors.append(f"{at}: the text needs SHALL or MUST")
+            if not scenarios or any("**WHEN**" not in s or "**THEN**" not in s for s in scenarios):
+                errors.append(f"{at}: needs a #### Scenario: with **WHEN** and **THEN**")
+            cited = refs(" ".join(re.findall(r"^Evidence:(.*)$", body, re.M)), "C")
+            if not cited:
+                errors.append(f"{at}: needs a line such as Evidence: C-004")
+            for cid in cited:
+                if cid not in claims:
+                    errors.append(f"{at}: {cid} does not exist")
+                elif claims[cid].get("status") == "superseded":
+                    errors.append(f"{at}: {cid} is superseded, correct the requirement")
+                elif cid in stale:
+                    warnings.append(f"{at}: rests on {cid}, which has to be checked again")
+    program = shutil.which("openspec") if specs else None
+    if program:
+        env = dict(os.environ, OPENSPEC_TELEMETRY="0", DO_NOT_TRACK="1")  # domain names stay on this computer
+        try:
+            done = subprocess.run([program, "validate", "--specs", "--strict", "--json", "--no-interactive"], cwd=ws, env=env,
+                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60)
+            items = json.loads(done.stdout[done.stdout.index("{"):])["items"]
+            errors += [f"openspec {i['id']}: {issue.get('message')}" for i in items if not i["valid"] for issue in i["issues"]]
+        except (OSError, ValueError, KeyError, subprocess.TimeoutExpired):
+            warnings.append("the openspec program did not give a result, only the built-in check ran")
+    return errors, warnings
+
+
 def check_knowledge(ws):
     """Return (errors, warnings). Errors break traceability, warnings mean recheck."""
     cfg, know = load(ws), parse_knowledge(ws)
@@ -472,6 +542,14 @@ def check_knowledge(ws):
                 warnings.append(f"{at}: {path} changed since {sha[:7]}, read it again")
             elif result.returncode > 1:
                 errors.append(f"{at}: cannot compare {path} with {sha[:7]}")
+    stale = {cid for cid, c in know["C"].items() if any(f"{c['where']} {cid}:" in w for w in warnings)}
+    for name, path, sha in REPO_REF.findall(read_text(ws / "knowledge/domains.md")):
+        repo = cfg["repos"].get(name)
+        if repo and git(repo["path"], "diff", "--quiet", sha, "--", path).returncode:
+            warnings.append(f"domains.md: the team's {path} changed since {sha[:7]}, read it again")
+    more_errors, more_warnings = check_specs(ws, know["C"], stale)
+    errors += more_errors
+    warnings += more_warnings
     for source in know["S"].values():
         path, digest = source.get("path"), source.get("sha256")
         if path and digest:
@@ -953,8 +1031,6 @@ def main(argv=None):
     p.add_argument("--connection", help="add: name in Snowflake's own connections.toml")
     p.add_argument("--set", action="append", metavar="ROLE=VARIABLE", help="add: which variable holds what")
     p.add_argument("--python", help="add: interpreter to use")
-    p = add("mode", cmd_mode, "switch onboarding explanations on or off")
-    p.add_argument("mode", choices=["normal", "onboarding"])
     p = add("language", cmd_language, "remember the language to use with the user")
     p.add_argument("code", help="for example pl or en")
     p = add("task", cmd_task, "allow or stop edits in a client repository")

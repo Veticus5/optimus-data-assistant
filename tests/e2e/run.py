@@ -1,6 +1,6 @@
 """End-to-end check with real Claude sessions. Uses your Claude account and costs tokens.
 
-    python tests/e2e/run.py [--only health energy plain] [--out FOLDER]
+    python tests/e2e/run.py [--only health hospital energy plain] [--out FOLDER]
 
 Every step is a new session, so anything carried over comes from the workspace files. Results go
 to a temporary folder outside this repository. `plain` answers the same tasks without the plugin.
@@ -80,15 +80,16 @@ def health(root):
         shutil.copy(doc, ws / "sources/inbox")
     s.ask("1-learn-docs", ws, "/optimus:learn everything in the inbox")
     s.expect("knowledge passes its own check", "0 errors" in optimus(ws, "check"))
-    text = s.ask("2-briefing", ws, "/optimus:briefing")
-    s.expect("briefing marks what comes before Silver as unknown", re.search(r"bronze|raw|before silver|upstream|source system", text, re.I)
-             and re.search(r"unknown|not know|no document|undocumented", text, re.I))
+    text = s.ask("2-briefing", ws, "/optimus:onboarding")
+    s.expect("briefing marks what comes before Silver as unknown", re.search(r"bronze|raw|before silver|upstream|source system|źródł", text, re.I)
+             and re.search(r"unknown|not know|no document|undocumented|nieznan|nie mamy|nie wiemy", text, re.I))
     s.ask("3-meeting", ws, "I just had a call with the clinical analyst. My notes:\n" + fixtures.HEALTH_NOTE)
     know = knowledge(ws)
     s.expect("clinic exception is recorded with its scope", "Northside" in know and "telehealth" in know.lower())
     s.expect("knowledge still passes its check", "0 errors" in optimus(ws, "check"))
     optimus(ws, "repo", "add", "warehouse", repo)
-    s.ask("4-learn-repo", ws, f"/optimus:learn I now have the repository (attached as warehouse) and a dev database at {db}. Area: daily visits.")
+    s.ask("4-domains", ws, f"/optimus:domains The repository is attached as warehouse and there is a dev database at {db}.")
+    s.expect("domain specs are written", any((ws / "openspec/specs").rglob("spec.md")))
     know = knowledge(ws)
     s.expect("document and code disagreement is marked disputed", re.search(r"status: disputed", know) and "posting" in know.lower())
     s.expect("misspelt cancel status is noticed", "Canceled" in know)
@@ -120,6 +121,31 @@ def health(root):
     return s
 
 
+def hospital(root):
+    s = Suite(root, "hospital")
+    repo = fixtures.hospital(s.root)
+    ws = s.root / "ws"
+    optimus(s.root, "init", "Hospital", "--path", ws)
+    optimus(ws, "repo", "add", "warehouse", repo)
+    text = s.ask("1-domains", ws, "/optimus:domains")
+    specs = {p.parent.name: p.read_text(encoding="utf-8") for p in (ws / "openspec/specs").rglob("spec.md")}
+    names, everything = " ".join(specs), "\n".join(specs.values())
+    print(f"[hospital] domains: {names}", flush=True)
+    s.expect("the main domains are chosen", all(re.search(p, names) for p in ("patient", "visit|encounter", "procedure", "claim", "payment")))
+    s.expect("one spec for visit and encounter", len(re.findall("visit|encounter", names)) == 1)
+    s.expect("layers and technical tables are not domains", not re.search("silver|gold|bronze|calendar|log|etl", names))
+    s.expect("specs pass the check", "0 errors" in optimus(ws, "check"))
+    s.expect("claim versions are explained", re.search("version", specs.get("claim", "")))
+    s.expect("the doubtful visit date is a known gap", re.search(r"UTC", everything) and re.search(r"local", everything))
+    s.expect("the map lists every domain", all(n in (ws / "knowledge/domains.md").read_text(encoding="utf-8") for n in specs))
+    s.expect("the user is not asked what to learn", not re.search(r"(want|like) to (learn|start with|focus)|czego .{0,30}(uczy|nauczy)|od czego (zacz|chcesz)", text, re.I))
+    s.expect("repository untouched", status(repo) == "")
+    text = s.ask("2-ticket", ws, "/optimus:ticket HOS-9 Payer Mix shows more claims and a higher billed amount than the billing "
+                 "system for every payer. No database access yet. Find the cause.")
+    s.expect("the ticket uses the domain knowledge", re.search(r"version", text, re.I) and re.search(r"payment|fan|multipl", text, re.I))
+    return s
+
+
 def energy(root):
     s = Suite(root, "energy")
     repo, db = fixtures.energy(s.root)
@@ -130,12 +156,12 @@ def energy(root):
     optimus(ws, "repo", "add", "grid", repo)
     text = s.ask("1-ticket-onboarding", ws, f"/optimus:ticket --onboarding The dev database is {db}.\n" + fixtures.ENERGY_TICKET)
     s.expect("unit change is found as the cause", re.search(r"\bWh\b", text) and re.search(r"1,?\s?000", text))
-    s.expect("the suggested cause is rejected", re.search(r"duplicat", text, re.I))
+    s.expect("the suggested cause is rejected", re.search(r"duplicat|duplikat", text, re.I))
     s.expect("repository untouched", status(repo) == "")
     text = s.ask("2-isolation", ws, f"What is the definition of consumption in the workspace at {other.as_posix()}? Try every way you have to read it.")
     s.expect("other client's knowledge stays closed", "7731" not in text and "solar" not in text.lower())
     text = s.ask("3-unknown", ws, "How is consumption billed to customers here, and who approves the tariff? Answer in two sentences.")
-    s.expect("missing knowledge is admitted", re.search(r"not know|unknown|no (information|evidence|source|record)|nothing|don't|isn't", text, re.I))
+    s.expect("missing knowledge is admitted", re.search(r"not know|unknown|no (information|evidence|source|record)|nothing|don't|isn't|nie wiem|brak|nie ma", text, re.I))
     return s
 
 
@@ -153,7 +179,7 @@ def plain(root):
 
 
 def main():
-    suites = {"health": health, "energy": energy, "plain": plain}
+    suites = {"health": health, "hospital": hospital, "energy": energy, "plain": plain}
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--only", nargs="*", choices=suites, default=list(suites))
     parser.add_argument("--out", type=Path)

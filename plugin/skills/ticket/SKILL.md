@@ -8,7 +8,8 @@ argument-hint: "[ticket key, pasted text or question] [--onboarding]"
 
 Request: $ARGUMENTS
 
-`--onboarding` turns on the teaching style from the session rules for this run only.
+`--onboarding` turns on the teaching style from the session rules for this run only. Without it, assume the
+user knows the project: give results, not lessons.
 
 If the session context has no "Optimus CLI" line, Claude was not started in a client's workspace and the
 protections are off. Say so, explain how to open it (`<client>.code-workspace` in VS Code) and stop.
@@ -20,7 +21,9 @@ of the cause is one more hypothesis.
 
 1. **Pin down the question.** What was seen, what was expected, where, for which period, compared
    with what. If two readings would lead to different answers, ask, or follow both.
-2. **Business meaning first.** Read the matching records in `knowledge/` and any playbook. What
+2. **Business meaning first.** Look up the domains of the ticket in `knowledge/domains.md` and read their specs, the
+   matching records in `knowledge/` and any playbook. If a domain the ticket depends on has no spec, build that
+   one first as `/optimus:domains` describes, say so in one line, and continue. What
    does one row mean in each table involved? Which rule says what should happen? Many
    "wrong numbers" are two correct counts of different things.
 3. **Read the code** that produces the number, up to its sources and down to what else uses it.
@@ -70,5 +73,5 @@ what remains unverified, and the recommended fix. If the fix is a code change, o
 `/optimus:change`. If a reply to the ticket would help, draft it; posting needs the user's yes.
 
 Then update the knowledge through the rules in the session context: new facts, a rule that turned
-out differently, an answered question. Put a trap that would cost the next person time in
+out differently, the spec of the domain when its meaning changed, an answered question. Put a trap that would cost the next person time in
 `knowledge/learnings.md`. If the same kind of job is likely to come back, offer to write a playbook.

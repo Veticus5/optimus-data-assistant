@@ -19,6 +19,14 @@ An application would rebuild that and would need upkeep with every change.
 **Markdown records, no database or embeddings.** One project's knowledge fits in files that Claude can
 search. You can read and correct them, and a small parser can verify them.
 
+**Domain specs on top of claims.** A spec (`openspec/specs/<domain>/spec.md`) is what someone reads to learn what a visit
+is; claims are the evidence under it. Each requirement names its claims, so when code or a document changes, `check`
+leads from the claim to the spec. The specs live in the workspace, not in the client's repository, and only OpenSpec's
+format is required: its program needs a recent Node.js, which a client's machine may lack. OpenSpec's change proposals
+are not used for client code, because the client's repository has its own process.
+
+**Onboarding is never a default.** Someone who knows the project should get results, not lessons, so no setting keeps it on.
+
 **Hooks live in the workspace, not in the plugin.** A plugin's hooks run in every session on the
 machine, so a missing Python would break unrelated work. `init` writes hooks into the workspace with the
 exact interpreter it ran on. They can therefore fail closed without affecting anything else.
@@ -62,7 +70,7 @@ When a new Claude model arrives, run the end-to-end test and try removing instru
 
 ## Tests
 
-`python -m unittest discover -s tests` checks isolation, read-only repositories, connections, SQL detection and
+`python -m unittest discover -s tests` checks isolation, read-only repositories, connections, domain specs, SQL detection and
 knowledge validation. It needs no Claude account.
 
 `python tests/e2e/guard_live.py [path to claude]` checks that a real Claude session is stopped by the hook
@@ -73,7 +81,8 @@ protocol as the VS Code extension; pass the extension's own `claude.exe` to test
 checks that it asks one question at a time, in Polish, finds the server the invented repository already has, connects it
 after a yes without showing the login, and can use it in the next conversation.
 
-`python tests/e2e/run.py` runs real Claude sessions on two invented projects, a clinic with SQL
-procedures and an energy grid with Python and SQL models, with defects planted in both. It also gives the
+`python tests/e2e/run.py` runs real Claude sessions on three invented projects: a clinic with SQL
+procedures, an energy grid with Python and SQL models, and a hospital with enough tables to choose domains from. Defects
+are planted in all. It also gives the
 same tickets to Claude without the plugin. It costs tokens. Text checks in it are approximate, so read
 the answers it saves before drawing conclusions.

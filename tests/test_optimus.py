@@ -172,7 +172,7 @@ class Repository(Base):
             return {p.relative_to(self.repo).as_posix(): (p.stat().st_mtime_ns, p.read_bytes())
                     for p in self.repo.rglob("*") if p.is_file()}
         before = snapshot()
-        for args in (["status"], ["check"], ["hook", "session-start"], ["mode", "onboarding"], ["mode", "normal"]):
+        for args in (["status"], ["check"], ["hook", "session-start"]):
             self.assertEqual(run(self.a, *args, stdin="{}", cli=self.a / ".optimus/runtime/optimus.py").returncode, 0)
         self.assertEqual(snapshot(), before)
         (self.repo / "target").mkdir()
@@ -363,6 +363,35 @@ class Knowledge(Base):
         self.assertIn("other side", out)
         code, out = self.claims("### C-001 a\n- type: assumed\n- status: current\n- as_of: 2026-01-01\n")
         self.assertEqual(code, 0, out)
+
+    def test_domain_specs_need_the_openspec_form_and_evidence(self):
+        spec = self.a / "openspec/specs/visit/spec.md"
+        spec.parent.mkdir(parents=True)
+        good = ("# Visit\n\n## Purpose\n\nOne visit of a patient to a clinic, used to plan staffing. It is not a billing line.\n\n"
+                "## Requirements\n\n### Requirement: One row is one visit\n\nThe visit data SHALL hold every visit once.\n\n"
+                "Evidence: C-050\n\n#### Scenario: Three charges\n\n- **WHEN** a visit has three charges\n"
+                "- **THEN** it is counted once\n\n## Known gaps\n\n- none\n")
+        facts = self.a / "knowledge" / "visits.md"
+        claim = "### C-050 One row is one visit\n- type: assumed\n- status: current\n- as_of: 2026-01-01\n"
+        facts.write_text(claim)
+        try:
+            spec.write_text(good)
+            self.assertNotIn("visit", run(self.a, "check").stdout)
+            self.assertIn("1 specs in openspec/specs (visit)", run(self.a, "status").stdout)
+            for old, new, message in [("SHALL hold", "holds", "SHALL or MUST"), ("Evidence: C-050", "", "Evidence"),
+                                      ("C-050", "C-999", "C-999 does not exist"), ("**THEN**", "then", "**THEN**"),
+                                      ("## Purpose", "## About", "Purpose"), ("### Requirement:", "### Rule", "at least one")]:
+                spec.write_text(good.replace(old, new))
+                with unittest.mock.patch.object(optimus.shutil, "which", return_value=None):  # without OpenSpec's program
+                    errors, _ = optimus.check_knowledge(self.a)
+                self.assertTrue(any("spec visit" in e and message in e for e in errors), (message, errors))
+            spec.write_text(good)
+            facts.write_text(claim.replace("current", "superseded\n- superseded_by: C-051") +
+                             claim.replace("C-050", "C-051"))
+            self.assertIn("C-050 is superseded", run(self.a, "check").stdout)
+        finally:
+            spec.unlink()
+            facts.unlink()
 
     def test_changed_code_marks_the_claim_for_recheck(self):
         sha = subprocess.run(["git", "-C", str(self.repo), "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()

@@ -1,18 +1,20 @@
 ---
 name: change
 description: Change client code safely - stored procedures, SQL scripts, tables, views or models kept in a repository - with impact analysis and a before and after comparison of the data. Use when the user wants to implement a ticket, fix a bug, create a table or procedure, or check a change before release.
-argument-hint: "[ticket key or description]"
+argument-hint: "[ticket key or description] [--onboarding]"
 ---
 
 # Change client code
 
 Request: $ARGUMENTS
 
+`--onboarding` turns on the teaching style from the session rules for this run only.
+
 If the session context has no "Optimus CLI" line, Claude was not started in a client's workspace and the
 protections are off. Say so, explain how to open it (`<client>.code-workspace` in VS Code) and stop.
 
 Start with `<Optimus CLI> status --plugin "${CLAUDE_PLUGIN_ROOT}"` (the CLI command is in the
-session context). Read `knowledge/profile.md`, `tasks/<key>/finding.md` if it exists, the matching
+session context). Read `knowledge/profile.md`, the specs of the domains it touches, `tasks/<key>/finding.md` if it exists, the matching
 playbook and the repository's own contribution rules. For a bug without a proven cause, do
 `/optimus:ticket` first; a fix for a guess usually moves the problem.
 
@@ -48,4 +50,4 @@ playbook and the repository's own contribution rules. For a bug without a proven
    with nothing from this workspace and no mention of it in the repository.
 
 Finish with `<Optimus CLI> task close` when the user is done with edits. Then update the knowledge:
-`implemented` claims about the changed files now describe old code.
+`implemented` claims about the changed files now describe old code, and a domain spec may need its new rule.

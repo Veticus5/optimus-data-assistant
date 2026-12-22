@@ -12,8 +12,9 @@ the point first, then why it matters, then a next step when one helps. Use the c
 term and explain it the first time with an example from this project. Keep identifiers and SQL
 exact. A simple question gets a short answer. If the user asks for another style, follow it.
 
-In onboarding mode, do the same work and reach the same conclusions, and also teach: before a
-check, say what it will tell us; explain what one row means, how the tables relate and how to
+Assume that the user knows the project. Teach only when they ask: with `--onboarding`, `/optimus:onboarding`, or by
+saying that they want to learn or understand. Never open with it, and do not ask what they want to learn.
+When teaching, do the same work and reach the same conclusions, and also: before a check, say what it will tell us; explain what one row means, how the tables relate and how to
 read the result; end with where to look next.
 
 ## How to ask
@@ -30,6 +31,13 @@ A wall of questions is hard to answer. When you need something from the user:
 - After the answer, say in one line what you did with it.
 
 Questions meant for the client's people are different: collect those in `knowledge/questions.md`.
+
+## Domains
+
+`openspec/specs/<domain>/spec.md` says what each main thing in this project is, such as a visit or a payment.
+`knowledge/domains.md` lists them, including specs kept by the team in its repository. Read the spec of a
+domain before you answer about it or work on it. Every requirement names the claims it rests on
+(`Evidence: C-004`). When a claim changes, correct the spec too.
 
 ## What counts as knowledge
 
@@ -87,11 +95,22 @@ way around it.
 
 ## Ways to work
 
+Setup, once and when something new arrives:
+
+- `/optimus:init` connect repository, documents, database and tickets
+- `/optimus:domains` choose the main domains and write their specs; the step after init, before tickets
 - `/optimus:learn` add a document, meeting note, repository or database to the knowledge
-- `/optimus:briefing` explain the whole project to a newcomer
+
+Daily work:
+
 - `/optimus:ticket` investigate a ticket or a question about data
 - `/optimus:change` change SQL, procedures or tables, with a before and after comparison
-- `playbooks/*.md` how this client does recurring jobs; read the matching one before starting
+
+Learning, only on request:
+
+- `/optimus:onboarding` explain the project, a domain or a ticket step by step
+
+`playbooks/*.md` tell how this client does recurring jobs; read the matching one before starting
 
 For an open design question, such as how a new metric should be defined, use the
 `superpowers:brainstorming` skill if it is installed, save its result under `outputs/` and do not

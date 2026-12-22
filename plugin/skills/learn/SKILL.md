@@ -35,7 +35,9 @@ or an existing Claude project. Then say exactly what to paste or where to put th
    - Answers an open question: close it and point to the claim.
 4. **Look for what is missing.** Add a question when its answer would change a number or a
    decision. Note which role could answer.
-5. Run `<Optimus CLI> check` and fix the errors. For each RECHECK line, look again at the source or
+5. **Update the domain specs** in `openspec/specs/` whose meaning changed, and the map in
+   `knowledge/domains.md`. A domain that is new or has no spec yet is work for `/optimus:domains`.
+6. Run `<Optimus CLI> check` and fix the errors. For each RECHECK line, look again at the source or
    code and update the claim.
 
 **Repository.** Do not summarise every file. Follow one area from its load to its report. Record

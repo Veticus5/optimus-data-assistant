@@ -38,11 +38,13 @@ you use a command.
 1. In any Claude conversation type `/optimus:init acme`. It creates `~/OptimusWorkspaces/acme`; you can
    name another folder.
 2. In VS Code choose File > Open Workspace from File and pick `acme.code-workspace` in that folder. Trust
-   it, open the Claude panel and run `/optimus:init` again. It takes you through five
-   short questions, one at a time: repository, documents, database, tickets, first topic. Each says what to
+   it, open the Claude panel and run `/optimus:init` again. It takes you through four
+   short questions, one at a time: repository, documents, database, tickets. Each says what to
    give and why, and "not yet" is always an answer. Before it asks about the database and tickets, it looks in
    the repository for the way your team already connects and proposes to use that.
-3. It learns one business area, the one your first ticket is about.
+3. In a new conversation run `/optimus:domains`. Without further questions it goes through the models and
+   documents, chooses the main domains (such as patient, visit, payment) and writes a spec for each. On a large
+   project this can take long; if it stops, run it again and it continues.
 4. Start: `/optimus:ticket ABC-123`, or paste the ticket.
 
 ## Daily work with the client's repository
@@ -90,13 +92,21 @@ To bring conclusions from a chat back, paste them or save them to `sources/inbox
 
 ## Commands
 
+There are three modes. Setup is for the start and for whatever arrives later. Then you mostly work on tasks.
+Onboarding happens only when you ask for it.
+
 | Command | What it does |
 | --- | --- |
-| `/optimus:init` | Sets up a client folder, attaches a repository or database |
+| **Setup** | |
+| `/optimus:init` | Sets up a client folder, connects repository, documents, database and tickets |
+| `/optimus:domains` | Chooses the main business domains and writes a spec for each |
 | `/optimus:learn` | Adds a document, meeting note, repository or database; reports contradictions and gaps |
-| `/optimus:briefing` | Explains the whole project to a newcomer |
-| `/optimus:ticket` | Investigates a ticket or question; add `--onboarding` to be taught along the way |
+| **Tasks** | |
+| `/optimus:ticket` | Investigates a ticket or question |
 | `/optimus:change` | Changes procedures, tables and SQL with a before and after comparison |
+| **Onboarding** | |
+| `/optimus:onboarding` | Explains the project, a domain or a ticket step by step |
+| `--onboarding` | Added to `ticket` or `change`: does the task and explains it along the way |
 
 You can also just talk: ask about the project, or paste meeting notes.
 
@@ -106,7 +116,8 @@ Optimus writes in the language of your system. To change it, just say so ("answe
 
 | Path | Content |
 | --- | --- |
-| `knowledge/` | Facts with their source, date and kind; open questions; learnings |
+| `openspec/specs/` | One spec per business domain: what the thing is, what counts, exceptions, where it lives |
+| `knowledge/` | The map of domains; facts with their source, date and kind; open questions; learnings |
 | `sources/` | List of sources, and an `inbox/` for documents |
 | `playbooks/` | How this client does recurring jobs. Add a Markdown file to teach Optimus a new one |
 | `tasks/` | Findings, plans and checks per ticket |
@@ -116,6 +127,11 @@ Optimus writes in the language of your system. To change it, just say so ("answe
 Every fact is `expected` (a document or person says so), `implemented` (the code does so), `observed`
 (the data showed it) or `assumed`. Deleting the folder removes what Optimus stored about the client.
 Claude Code's own session history is separate, under `~/.claude/projects`.
+
+The specs use the [OpenSpec](https://github.com/Fission-AI/OpenSpec) format. The `openspec` program is optional: if it is
+installed, Optimus also validates with it, with its telemetry off. Without it, or without Node.js on the client's
+machine, a built-in check applies the same main rules. If the client's repository already has such specs, Optimus uses them
+and adds only what is missing.
 
 ## What protects the client
 
