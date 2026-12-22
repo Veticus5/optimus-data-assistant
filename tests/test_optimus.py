@@ -175,6 +175,15 @@ class Database(Base):
         (self.a / "tasks" / "fix.sql").write_text("DROP TABLE t;")
         self.assertEqual(self.bash("sqlcmd -i tasks/fix.sql"), "ask")
 
+    def test_text_written_to_a_file_is_not_a_command(self):
+        note = "cat > tasks/n.md <<'EOF'\nrun sqlcmd, then DROP TABLE t\nrm ../beta/x\nEOF"
+        self.assertIsNone(self.bash(note))
+        self.assertEqual(self.bash("sqlcmd -S dev <<EOF\nDROP TABLE t\nEOF"), "ask")
+        self.assertEqual(self.bash("PGPASSWORD=x psql -c 'delete from t'"), "ask")
+        self.assertEqual(self.bash('python -m sqlite3 a.db "delete from t"'), "ask")
+        self.assertEqual(self.bash("cd x && dbt run --select a"), "ask")
+        self.assertIsNone(self.bash("grep -rn 'dbt run' knowledge"))
+
     def test_posting_asks(self):
         self.assertEqual(self.hook("mcp__jira__add_comment", {"comment": "hi"}), "ask")
         self.assertIsNone(self.hook("mcp__jira__get_issue", {"key": "T-1"}))

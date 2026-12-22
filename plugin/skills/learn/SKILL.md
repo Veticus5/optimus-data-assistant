@@ -1,6 +1,6 @@
 ---
 name: learn
-description: Add knowledge to an Optimus workspace from a document, meeting note, colleague's answer, repository or database, and find what it confirms, changes or contradicts. Use when the user shares project material, says what they learned in a meeting, gets new access, or asks what is unknown or outdated.
+description: Add knowledge to an Optimus workspace from a document, meeting note, colleague's answer, repository, database or existing Claude project, and find what it confirms, changes or contradicts. Use when the user shares project material, says what they learned in a meeting, gets new access, or asks what is unknown or outdated.
 argument-hint: "[file, folder, note, repository or area]"
 ---
 
@@ -41,6 +41,22 @@ a finding worth more than the description. Dynamic SQL and calls you could not f
 **Database.** Check that objects exist and match the code, since deployed procedures can differ
 from the repository. Measure what the claims depend on: is the key unique, how many rows, how
 fresh, which status values really occur. Record these as `observed` with environment and date.
+
+**Existing Claude project.** A team may already keep instructions, files and conversations about this
+client in a Claude project. Read it with whatever access the user has: files they download into
+`sources/inbox/`, a connected tool, or their browser with their agreement. Never edit, move or delete
+anything there.
+
+To consult the Claude in that project, use browser tools if they are connected. First collect the
+questions this workspace, the code and the data cannot answer, at most five. Show them to the user with
+the project's name and ask for a yes: they leave this workspace. Then start a new chat in that project,
+never writing in someone else's, send them as one message, ask for the source of each answer, read the
+reply, and continue the work. Check first that the project is about this client. Without browser tools,
+give the user the one message to paste.
+
+Register what you used with its link as `--origin`.
+Its answers were written by a model, so record them as `assumed` until a document, code or data
+supports them, and note who confirmed what a person decided there.
 
 Finish with what is new, what changed or conflicts and why it matters, and the questions worth
 asking next. Skip what merely confirmed.

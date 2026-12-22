@@ -1,0 +1,63 @@
+# Design
+
+## Three parts
+
+| Part | Where | Changes when |
+| --- | --- | --- |
+| Method: how to learn, investigate and change | `plugin/skills/`, `plugin/scripts/session-rules.md` | the method improves |
+| Mechanics: workspace, guard, validation | `plugin/scripts/optimus.py` | Claude Code changes |
+| Knowledge of one project | the client's workspace | the project changes |
+
+The method names no database, ticket system or folder convention. Those are facts about a project and
+live in `knowledge/profile.md` and `playbooks/`.
+
+## Decisions
+
+**A plugin, not an application.** Claude Code already reads code, runs queries and connects to Jira.
+An application would rebuild that and would need upkeep with every change.
+
+**Markdown records, no database or embeddings.** One project's knowledge fits in files that Claude can
+search. You can read and correct them, and a small parser can verify them.
+
+**Hooks live in the workspace, not in the plugin.** A plugin's hooks run in every session on the
+machine, so a missing Python would break unrelated work. `init` writes hooks into the workspace with the
+exact interpreter it ran on. They can therefore fail closed without affecting anything else.
+The cost is a copy of the script per workspace, refreshed by `status --plugin`.
+
+**Claude starts in the workspace.** The client repository is attached as an extra folder. Session files,
+notes and settings then have no reason to land in it. A side effect is that the repository's own
+CLAUDE.md is not loaded automatically; `init` reads it and records its conventions.
+
+**Changing code is a task the user opens.** Asking at each edit trains people to click yes. One question
+per task is a decision. Database writes are asked every time, since they often cannot be undone.
+
+**Claude's own memory is off in workspaces.** There is one place for client facts, and it can be checked.
+
+**Code claims carry a commit.** `check` compares the file with that commit and lists claims to read again,
+so knowledge does not go stale silently.
+
+## Extending
+
+- New job for one client: a file in that workspace's `playbooks/`.
+- New job for all clients: a folder in `plugin/skills/` with a `SKILL.md`. Keep client names, schemas and
+  examples out of it. Raise the version in `plugin.json` and `optimus.py`.
+- New rule about what Claude may touch: `Guard` in `optimus.py`, with a test. A rule that must always
+  hold belongs there. Skills are instructions, which a model can miss.
+- A lesson from a client that would help everywhere: rewrite it by hand without client details. There is
+  deliberately no command that copies from a workspace into the plugin.
+
+When a new Claude model arrives, run the end-to-end test and try removing instructions first.
+
+## Tests
+
+`python -m unittest discover -s tests` checks isolation, read-only repositories, SQL detection and
+knowledge validation. It needs no Claude account.
+
+`python tests/e2e/guard_live.py [path to claude]` checks that a real Claude session is stopped by the hook
+and that the question about a change task reaches the user, in three permission modes. It speaks the same
+protocol as the VS Code extension; pass the extension's own `claude.exe` to test that one.
+
+`python tests/e2e/run.py` runs real Claude sessions on two invented projects, a clinic with SQL
+procedures and an energy grid with Python and SQL models, with defects planted in both. It also gives the
+same tickets to Claude without the plugin. It costs tokens. Text checks in it are approximate, so read
+the answers it saves before drawing conclusions.

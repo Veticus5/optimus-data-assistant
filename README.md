@@ -9,32 +9,43 @@ you work for that client, and never in this repository or the client's.
 
 ## Install
 
-You need Claude Code 2.1.295 or newer, Git, and Python 3.9 or newer. There are no other dependencies.
+You need Claude Code 2.1.295 or newer, Git, and Python 3.9 or newer (Python must be on the PATH; no
+packages are needed). Install once per machine.
 
-```
-claude plugin install optimus --marketplace Veticus5/optimus-data-assistant
-```
+**VS Code** (main target). Type `/plugins` in the Claude panel, add the marketplace
+`Veticus5/optimus-data-assistant`, then install `optimus` for your user. The `claude` command is not
+needed.
+
+**Desktop app.** In a local Code session: **+** next to the prompt box, then **Plugins**. It shares the
+installation with VS Code on the same machine.
+
+**Terminal.** `claude plugin install optimus --marketplace Veticus5/optimus-data-assistant`
 
 This repository is private, so the machine must be able to read it with Git. On a client machine use a
 fine-grained GitHub token limited to this repository with read-only Contents access, not your full login.
+If GitHub is blocked, copy this whole folder to the machine and add the folder's path as the marketplace.
 
-If GitHub is blocked, copy the `plugin` folder to the machine and start Claude with
-`claude --plugin-dir <path to plugin>`.
-
-Update with `claude plugin update optimus@optimus`. Workspaces pick up the new version by themselves the
-next time you use a skill.
+To update, update the plugin in the same place. Client folders pick up the new version the next time
+you use a command.
 
 ## The first hour on a new project
 
-1. Run `claude` anywhere and type `/optimus:init acme`. It creates `~/OptimusWorkspaces/acme`; you can
+1. In any Claude conversation type `/optimus:init acme`. It creates `~/OptimusWorkspaces/acme`; you can
    name another folder.
-2. Open a terminal in that folder, run `claude`, accept the trust prompt and run `/optimus:init` again.
-   It asks which documents, repository, database and tickets you can already reach, and connects them.
-   Nothing is required.
+2. In VS Code choose File > Open Folder, open that folder in a new window and trust it. Open the Claude
+   panel and run `/optimus:init` again. It asks which documents, repository, database and tickets you can
+   already reach, and connects them. Nothing is required.
 3. It learns one business area, the one your first ticket is about.
 4. Start: `/optimus:ticket ABC-123`, or paste the ticket.
 
-From then on, always start Claude in the client's folder.
+From then on, always talk to Claude in the window with the client's folder. Open the client's repository
+in a second window to read and review code; Claude reaches it from the first one. If Claude is started in
+the repository instead, Optimus and its protections are not active there.
+
+| Where | Works |
+| --- | --- |
+| VS Code, desktop app (local session), terminal | Yes, with the same client folder |
+| Claude in the browser, cloud sessions | No. They have neither the client folder nor the plugin. Remote Control can continue a local session in the browser |
 
 | Command | What it does |
 | --- | --- |

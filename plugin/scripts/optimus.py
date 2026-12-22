@@ -210,7 +210,8 @@ def cmd_init(a):
     print(f"Workspace {'created' if fresh else 'updated'}: {ws}")
     if re.search(r"onedrive|dropbox|google drive|icloud", str(ws), re.I):
         print("WARNING: this folder looks cloud-synced. Client knowledge would leave this machine.")
-    print(f'Next: open a terminal in "{ws}" and run: claude')
+    print("Next: start Claude Code in that folder. In VS Code: File > Open Folder, trust it, open the Claude panel. "
+          f'In a terminal: cd "{ws}" and run claude.')
 
 
 def cmd_repo(a):
@@ -227,7 +228,7 @@ def cmd_repo(a):
         if owner_workspace(path):
             raise UserError("That folder belongs to another client's workspace.")
         cfg["repos"][a.name] = {"path": path.as_posix(), "fingerprint": fingerprint(path)}
-        note = f"Repository {a.name} attached: {path}. Restart Claude Code to use it without prompts."
+        note = f"Repository {a.name} attached: {path}. Start a new conversation to use it without prompts."
     else:
         if a.name not in cfg["repos"]:
             raise UserError(f"No repository called {a.name}.")
@@ -571,8 +572,9 @@ SQL_WRITE = re.compile(
     r"merge\s+(into\s+)?[\w.\[\]\"`#]+|(drop|truncate|alter|create|undrop)\s+\w+|grant\s+\w+|revoke\s+\w+|"
     r"call\s+[\w.\"]+\s*\(|exec(ute)?\s+[\w.\[\]@]+|copy\s+into|select\s+.+?\binto\s+(?!@)[\w.\[\]#\"]+\s+from)",
     re.I | re.S)
-DB_CLIENT = re.compile(r"\b(sqlcmd|bcp|snowsql|snow|psql|mysql|mariadb|sqlplus|sqlite3|duckdb|bq|"
-                       r"databricks|beeline|trino|clickhouse-client|Invoke-Sqlcmd)(\.exe)?\b", re.I)
+DB_CLIENTS = {"sqlcmd", "bcp", "snowsql", "snow", "psql", "mysql", "mariadb", "sqlplus", "sqlite3", "duckdb", "bq",
+              "databricks", "beeline", "trino", "clickhouse-client", "invoke-sqlcmd"}
+HEREDOC = re.compile(r"<<-?\s*(['\"]?)(\w+)\1([^\n]*)\n.*?^\s*\2\s*$|@(['\"])\r?\n.*?^\4@", re.M | re.S)
 DB_BUILD = re.compile(r"\bdbt\s+.*?\b(run|build|seed|snapshot|run-operation|clone)\b|"
                       r"\b(flyway|liquibase|sqlmesh|alembic)\b|\bSqlPackage\b", re.I)
 SQL_TOOL = re.compile(r"sql|query|statement|execute|warehouse|snowflake|bigquery|databricks|postgres", re.I)
@@ -675,9 +677,12 @@ class Guard:
         if re.search(r"optimus\.py[\"']?\s+(task\s+open|repo\s+add)\b", command):
             return "ask", ("This lets Claude edit files in the client repository until the task is closed."
                            if "task" in command else "This gives Claude access to another folder.")
-        cwd = self.cwd
-        for segment in split_commands(command):
-            words = [w for w in tokens(segment)]
+        cwd, uses_database = self.cwd, False
+        # Text passed to a command is content, not commands. A database client still gets all of it checked.
+        for segment in split_commands(HEREDOC.sub(lambda m: m[3] or "", command)):
+            words = tokens(segment)
+            while words and re.match(r"\w+=|(sudo|winpty|time)$", words[0]):
+                words.pop(0)
             if not words:
                 continue
             for word in words:
@@ -689,6 +694,9 @@ class Guard:
                             return "deny", reason
             name = re.split(r"[\\/]", words[0])[-1].lower()
             name = re.sub(r"\.exe$", "", name)
+            uses_database |= name in DB_CLIENTS or "sqlite3" in words[1:3]
+            if DB_BUILD.search(" ".join(words[:6])) and name not in {"echo", "grep", "rg", "cat"}:
+                return "ask", "This command changes objects in a database. Check the target environment."
             if name in {"cd", "pushd", "set-location", "sl", "chdir"}:
                 args = [w for w in words[1:] if not w.startswith("-")]
                 cwd = to_path(args[0], cwd) if args else Path.home()
@@ -703,12 +711,7 @@ class Guard:
                 reason = repo and self.repo_write(repo)
                 if reason:
                     return "deny", reason
-        return self.sql_command(command, cwd)
-
-    def sql_command(self, command, cwd):
-        if DB_BUILD.search(command):
-            return "ask", "This command changes objects in a database. Check the target environment."
-        if DB_CLIENT.search(command):
+        if uses_database:
             text = command
             for word in tokens(command):
                 path = to_path(word, cwd) if word.lower().endswith((".sql", ".ddl", ".txt")) else None

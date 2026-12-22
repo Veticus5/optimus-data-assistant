@@ -19,8 +19,9 @@ The session context shows an "Optimus CLI" line when it is. If it does not:
    It needs Python 3.9 or newer.
 
    `python "${CLAUDE_PLUGIN_ROOT}/scripts/optimus.py" init "<client>" [--path "<folder>"]`
-3. Tell the user to open a terminal in that folder, start `claude` there, accept the trust prompt
-   and run `/optimus:init` again. Stop here: the protections work only in a session started inside
+3. Tell the user to open that folder and continue there with `/optimus:init`. In VS Code: File > Open
+   Folder in a new window, trust the folder, open the Claude panel. In the desktop app: a local
+   session with that folder. In a terminal: `cd` there and run `claude`. Stop here: the protections work only in a session started inside
    the workspace.
 
 ## Inside the workspace
@@ -29,8 +30,8 @@ Run `<Optimus CLI> status --plugin "${CLAUDE_PLUGIN_ROOT}"`. Then ask what the u
 documents, a repository, a database connection, access to tickets. "Nothing yet" is a normal
 answer for each. Work with what exists and skip the rest.
 
-1. **Repository.** `<Optimus CLI> repo add <name> "<path>"`. The user confirms this. A restart of
-   Claude Code makes it readable without prompts.
+1. **Repository.** `<Optimus CLI> repo add <name> "<path>"`. The user confirms this. From the
+   next conversation on it is readable without prompts.
 2. **Database.** Find out how queries run: an MCP server, or a command-line client that is already
    signed in. Never ask for a password. Prefer a read-only account, and say why: the hook catches
    ordinary write statements, but only the database can truly refuse them. Test with a harmless
