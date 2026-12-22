@@ -5,6 +5,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import unittest.mock
 import zipfile
 from pathlib import Path
 
@@ -94,6 +95,12 @@ class Isolation(Base):
         self.assertIsNone(self.hook("Write", {"file_path": str(self.a / "knowledge/x.md"), "content": ""}))
         self.assertIsNone(self.hook("Read", {"file_path": str(self.repo / "sql/load.sql")}))
         self.assertEqual(self.hook("Read", {"file_path": str(Path(self.tmp.name).resolve() / "other.txt")}), "ask")
+
+    def test_plugin_files_of_the_active_configuration_are_readable(self):
+        config = Path(self.tmp.name).resolve() / "config"
+        with unittest.mock.patch.dict(os.environ, CLAUDE_CONFIG_DIR=str(config)):
+            self.assertIsNone(self.hook("Read", {"file_path": str(config / "plugins/x/SKILL.md")}))
+            self.assertEqual(self.hook("Read", {"file_path": str(config / "projects/x.jsonl")}), "ask")
 
     def test_control_files_are_protected(self):
         self.assertEqual(self.hook("Edit", {"file_path": str(self.a / ".claude/settings.json")}), "deny")

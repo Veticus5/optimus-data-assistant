@@ -18,7 +18,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-VERSION = "0.1.0"
+VERSION = "0.1.1"
 MARKER = Path(".optimus") / "workspace.json"
 RUNTIME = Path(".optimus") / "runtime"
 DEFAULT_ROOT = "OptimusWorkspaces"
@@ -641,7 +641,8 @@ class Guard:
         return any(under(path, self.ws / p) for p in (".optimus", ".claude"))
 
     def known(self, path):
-        extra = [self.event.get("scratchpad_dir"), Path.home() / ".claude" / "plugins"]
+        config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+        extra = [self.event.get("scratchpad_dir"), config / "plugins"]
         transcript = self.event.get("transcript_path")
         if transcript:
             extra += [Path(transcript).parent, Path(transcript).with_suffix("")]

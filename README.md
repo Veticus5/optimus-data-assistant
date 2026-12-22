@@ -27,6 +27,9 @@ If the short name fails, because Git on that machine signs in with another accou
 that works for `git clone`, for example `git@<ssh alias>:Veticus5/optimus-data-assistant.git`.
 If GitHub is blocked, copy this whole folder to the machine and add the folder's path as the marketplace.
 
+If you keep a separate Claude configuration per client (`CLAUDE_CONFIG_DIR`), install the plugin in each of
+them. That separation is worth having: login and session history are then not shared either.
+
 To update, update the plugin in the same place. Client folders pick up the new version the next time
 you use a command.
 
