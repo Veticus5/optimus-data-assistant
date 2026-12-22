@@ -1,0 +1,12 @@
+{
+  "name": "optimus",
+  "owner": { "name": "Veticus5" },
+  "description": "Optimus Data Assistant",
+  "plugins": [
+    {
+      "name": "optimus",
+      "source": "./plugin",
+      "description": "Learn an unfamiliar data project, investigate its tickets with evidence and change its SQL safely."
+    }
+  ]
+}
