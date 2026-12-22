@@ -21,11 +21,9 @@ other way round.
 
 **Terminal.** `claude plugin install optimus --marketplace Veticus5/optimus-data-assistant`
 
-This repository is private, so the machine must be able to read it with Git. On a client machine use a
-fine-grained GitHub token limited to this repository with read-only Contents access, not your full login.
-If the short name fails, because Git on that machine signs in with another account, use the full address
-that works for `git clone`, for example `git@<ssh alias>:Veticus5/optimus-data-assistant.git`.
-If GitHub is blocked, copy this whole folder to the machine and add the folder's path as the marketplace.
+No GitHub account or token is needed. If the short name does not work, use the full address
+`https://github.com/Veticus5/optimus-data-assistant.git`. If GitHub is blocked, copy this whole folder to the
+machine and add the folder's path as the marketplace.
 
 If you keep a separate Claude configuration per client (`CLAUDE_CONFIG_DIR`), install the plugin in each of
 them. That separation is worth having: login and session history are then not shared either.
