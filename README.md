@@ -37,15 +37,26 @@ you use a command.
 
 1. In any Claude conversation type `/optimus:init acme`. It creates `~/OptimusWorkspaces/acme`; you can
    name another folder.
-2. In VS Code choose File > Open Folder, open that folder in a new window and trust it. Open the Claude
-   panel and run `/optimus:init` again. It asks which documents, repository, database and tickets you can
-   already reach, and connects them. Nothing is required.
+2. In VS Code choose File > Open Workspace from File and pick `acme.code-workspace` in that folder. Trust
+   it, open the Claude panel and run `/optimus:init` again. It asks which documents, repository, database
+   and tickets you can already reach, and connects them. Nothing is required.
 3. It learns one business area, the one your first ticket is about.
 4. Start: `/optimus:ticket ABC-123`, or paste the ticket.
 
-From then on, always talk to Claude in the window with the client's folder. Open the client's repository
-in a second window to read and review code; Claude reaches it from the first one. If Claude is started in
-the repository instead, Optimus and its protections are not active there.
+## Daily work with the client's repository
+
+Keep the repository where you cloned it. Do not put the Optimus folder inside it, not even ignored by
+Git. Attach it once: `/optimus:init` asks for its path. Then open `acme.code-workspace` every day.
+One VS Code window shows both folders:
+
+- **Optimus acme**: notes, findings and plans. Claude starts here because it is the first folder. Leave
+  it first; the order decides whether the protections load.
+- **Repository**: the client's code. You edit, compare, commit and push as always, in the Source Control
+  panel. The protections limit Claude, not you.
+
+When Claude should change code, use `/optimus:change`. After your yes it edits the repository files
+directly and you see the diff in Source Control. If Claude is started in the repository alone, Optimus
+is not active there.
 
 ## Where you can use it
 

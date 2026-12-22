@@ -8,6 +8,9 @@ argument-hint: "[area or audience]"
 
 Focus: $ARGUMENTS
 
+If the session context has no "Optimus CLI" line, Claude was not started in a client's workspace and the
+protections are off. Say so, explain how to open it (`<client>.code-workspace` in VS Code) and stop.
+
 Work only from `knowledge/`, `sources/` and what they cite. Do not run new queries. If the
 workspace is empty, say so and explain how to add the first document.
 

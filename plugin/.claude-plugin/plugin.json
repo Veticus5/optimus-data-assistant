@@ -1,6 +1,6 @@
 {
   "name": "optimus",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Learn an unfamiliar data project, investigate its tickets with evidence and change its SQL safely.",
   "author": { "name": "Veticus5" }
 }

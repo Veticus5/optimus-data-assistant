@@ -25,7 +25,9 @@ exact interpreter it ran on. They can therefore fail closed without affecting an
 The cost is a copy of the script per workspace, refreshed by `status --plugin`.
 
 **Claude starts in the workspace.** The client repository is attached as an extra folder. Session files,
-notes and settings then have no reason to land in it. A side effect is that the repository's own
+notes and settings then have no reason to land in it. For VS Code, `init` writes a `.code-workspace` file with
+the workspace first and the repositories after it, because the extension (read in 2.1.347) works in the first
+folder of a window. A side effect is that the repository's own
 CLAUDE.md is not loaded automatically; `init` reads it and records its conventions.
 
 **Changing code is a task the user opens.** Asking at each edit trains people to click yes. One question

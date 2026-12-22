@@ -10,6 +10,9 @@ Request: $ARGUMENTS
 
 `--onboarding` turns on the teaching style from the session rules for this run only.
 
+If the session context has no "Optimus CLI" line, Claude was not started in a client's workspace and the
+protections are off. Say so, explain how to open it (`<client>.code-workspace` in VS Code) and stop.
+
 Start with `<Optimus CLI> status --plugin "${CLAUDE_PLUGIN_ROOT}"` (the CLI command is in the
 session context). Read the ticket with the connected tool, including its comments, or use the
 pasted text. If neither is possible, ask for the text. A ticket reports a symptom; its explanation

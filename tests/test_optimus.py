@@ -106,6 +106,23 @@ class Isolation(Base):
         self.assertEqual(self.hook("Edit", {"file_path": str(self.a / ".claude/settings.json")}), "deny")
         self.assertEqual(self.bash("echo {} > .optimus/workspace.json"), "deny")
 
+    def test_editor_file_opens_the_workspace_first_and_keeps_user_settings(self):
+        path = self.a / "alpha.code-workspace"
+        data = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual([f["path"] for f in data["folders"]], [".", self.repo.as_posix()])
+        path.write_text(json.dumps({**data, "settings": {"x": 1}}), encoding="utf-8")
+        run(self.a, "init", "Alpha", "--path", self.a)
+        self.assertEqual(json.loads(path.read_text(encoding="utf-8")), {**data, "settings": {"x": 1}})
+
+    def test_plugin_update_reaches_an_existing_workspace(self):
+        runtime = self.a / ".optimus/runtime/optimus.py"
+        runtime.write_text(CLI.read_text(encoding="utf-8").replace(optimus.VERSION, "0.0.1"), encoding="utf-8")
+        (self.a / "alpha.code-workspace").unlink()
+        done = run(self.a, "status", "--plugin", CLI.parents[1], cli=runtime)
+        self.assertIn("Runtime refreshed", done.stdout)
+        self.assertIn(f"runtime {optimus.VERSION}", done.stdout)
+        self.assertTrue((self.a / "alpha.code-workspace").exists())
+
     def test_workspace_never_lands_in_a_checkout(self):
         self.assertEqual(run(self.repo, "init", "x", "--path", self.repo / "notes").returncode, 1)
         self.assertEqual(run(self.a, "repo", "add", "bad", self.b).returncode, 1)

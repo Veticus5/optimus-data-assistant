@@ -18,7 +18,7 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-VERSION = "0.1.1"
+VERSION = "0.2.0"
 MARKER = Path(".optimus") / "workspace.json"
 RUNTIME = Path(".optimus") / "runtime"
 DEFAULT_ROOT = "OptimusWorkspaces"
@@ -183,6 +183,23 @@ def write_settings(ws):
     write_json(path, settings)
 
 
+def write_editor_file(ws):
+    """One VS Code window for the workspace and the repositories.
+
+    The workspace comes first: the Claude extension starts in the first folder, which loads the hooks.
+    """
+    cfg = load(ws)
+    path = ws / f"{cfg['client']}.code-workspace"
+    try:
+        data = read_json(path) if path.exists() else {}
+    except ValueError:  # VS Code allows comments; keep a file the user edited by hand
+        print(f"{path.name} was edited by hand and is left as it is.")
+        return
+    data["folders"] = [{"name": f"Optimus {cfg['client']}", "path": "."}] + [
+        {"name": f"Repository {name}", "path": repo["path"]} for name, repo in cfg["repos"].items()]
+    write_json(path, data)
+
+
 def cmd_init(a):
     slug = slugify(a.client)
     ws = Path(a.path).expanduser() if a.path else Path.home() / DEFAULT_ROOT / slug
@@ -207,10 +224,12 @@ def cmd_init(a):
             (ws / name).write_text(text, encoding="utf-8")
     install_runtime(ws, Path(__file__).resolve().parent)
     write_settings(ws)
+    write_editor_file(ws)
     print(f"Workspace {'created' if fresh else 'updated'}: {ws}")
     if re.search(r"onedrive|dropbox|google drive|icloud", str(ws), re.I):
         print("WARNING: this folder looks cloud-synced. Client knowledge would leave this machine.")
-    print("Next: start Claude Code in that folder. In VS Code: File > Open Folder, trust it, open the Claude panel. "
+    print("Next: start Claude Code in that folder. In VS Code: File > Open Workspace from File, "
+          f"choose {slug}.code-workspace in it, trust it, open the Claude panel. "
           f'In a terminal: cd "{ws}" and run claude.')
 
 
@@ -238,6 +257,7 @@ def cmd_repo(a):
         note = f"Repository {a.name} detached. Its files were not touched."
     write_json(ws / MARKER, cfg)
     write_settings(ws)
+    write_editor_file(ws)
     print(note)
 
 
@@ -309,8 +329,11 @@ def cmd_status(a):
         if (source / "optimus.py").read_bytes() != (ws / RUNTIME / "optimus.py").read_bytes() or \
                 (source / RULES).read_bytes() != (ws / RUNTIME / RULES).read_bytes():
             install_runtime(ws, source)
-            write_settings(ws)
             print("Runtime refreshed from the installed plugin.")
+            # Let the new version write its own settings and report its own state.
+            return subprocess.run([sys.executable, str(ws / RUNTIME / "optimus.py"), "status"], cwd=ws).returncode
+    write_settings(ws)
+    write_editor_file(ws)
     print(describe(ws))
     for name in changed_repos(load(ws)):
         print(f"NOTE: {name} changed since Optimus last recorded it (for example a pull or your own edit).")
