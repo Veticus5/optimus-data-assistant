@@ -23,6 +23,8 @@ installation with VS Code on the same machine.
 
 This repository is private, so the machine must be able to read it with Git. On a client machine use a
 fine-grained GitHub token limited to this repository with read-only Contents access, not your full login.
+If the short name fails, because Git on that machine signs in with another account, use the full address
+that works for `git clone`, for example `git@<ssh alias>:Veticus5/optimus-data-assistant.git`.
 If GitHub is blocked, copy this whole folder to the machine and add the folder's path as the marketplace.
 
 To update, update the plugin in the same place. Client folders pick up the new version the next time
