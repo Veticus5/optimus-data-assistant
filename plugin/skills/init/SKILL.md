@@ -27,7 +27,7 @@ The session context shows an "Optimus CLI" line when it is. If it does not:
 
 ## Inside the workspace: a short guided setup
 
-Run `<Optimus CLI> status --plugin "${CLAUDE_PLUGIN_ROOT}"` and read `knowledge/profile.md`. Look at
+Run `<Optimus CLI> status --plugin "${CLAUDE_PLUGIN_ROOT}"` (again if it says "Runtime refreshed") and read `knowledge/profile.md`. Look at
 which tools are connected (ticket system, database). Skip every step that is already settled, and when the
 user named one thing, do only that.
 
@@ -40,16 +40,48 @@ asking the next question. Do not announce the later questions.
 | --- | --- | --- | --- |
 | 1/5 Repository | Is the client's code on this computer? Options: on disk, exists but not cloned, not yet | I read how the numbers are really calculated | The full path of the folder that contains `.git`, such as `C:\Projects\warehouse`. Not cloned: the user clones it as usual and gives the path afterwards |
 | 2/5 Documents | Is there anything written about the project? Options: I'll put files in the inbox, they are in another folder, not yet | They say how it should work, and I compare that with the code | Word, Excel, PDF, Markdown or text: data descriptions, KPI definitions, table mappings, meeting notes. Give the full path of this workspace's `sources/inbox`, and wait until the user says the files are there |
-| 3/5 Database | Which platform? Offer the likely ones, judging by the repository, and "no access yet". When there is access, ask next how the user runs queries today | I check the numbers instead of guessing | The name of the connected tool, or the command that already works in a terminal, and the name of a non-production environment. Never a password or token |
-| 4/5 Tickets | How will tickets reach me? If a ticket tool is connected, propose it; otherwise: paste the text, connect Jira later | It decides whether I read tickets myself | One ticket key to try, or nothing when pasting |
+| 3/5 Database | Shall I use the way I found? Say what it is, where it is defined and which login it uses. Nothing found: which platform, and then how the user runs queries today | I check the numbers instead of guessing | Usually only a yes. Otherwise the name of the connected tool or the command that already works in a terminal. Never a password or token |
+| 4/5 Tickets | Shall I use the way I found? Nothing found: paste the text, connect Jira later | It decides whether I read tickets myself | Usually only a yes, or one ticket key to try. Nothing when pasting |
 | 5/5 First topic | What will the first work be about? Offer two to four areas found in the code or documents, or: I have a ticket, I don't know yet | I learn that area first, not everything | A ticket, a report name or a table name |
+
+### Research before asking about the database and tickets
+
+Right after a repository is attached, find out how the team already connects, so that steps 3 and 4 confirm
+a finding instead of asking an open question:
+
+1. Run `<Optimus CLI> connect find`. It lists MCP servers, files with login settings (names, never values),
+   dbt profiles and code that connects.
+2. Read what it points to: the server's code or the connecting script, the setup section of the README. Find
+   out which systems it reaches, which login it uses, whether it can also write, and what it needs to run.
+   Do not open files with filled-in logins; the names are enough.
+3. Tell the user in two to four lines what you found and what is missing, then continue with the questions.
+
+Choose the first that fits, and offer it as the recommended option:
+
+- **A tool in this session already reaches the system.** Use it.
+- **The repository defines an MCP server.** `<Optimus CLI> connect add <name> --repo <repo> --server <server>`
+  runs it from the repository with its own login. If one server covers database and tickets, ask once and
+  count both steps as settled. Say when it can also write: I ask before every write.
+- **There is a login for Snowflake or Jira, but no server.** `<Optimus CLI> connect add <name> --type snowflake
+  --repo <repo> --env-file <file>` (or `--type jira`, or `--connection <name>` for Snowflake's own
+  `connections.toml`) creates a read-only connection from it. `--set token=VARIABLE` names a variable it did
+  not recognise.
+- **Another platform, a script or a command.** Use that command, and write in `playbooks/run-a-query.md` how
+  to call it.
+
+The question names the thing found, for example: "3/5 Database: I check numbers instead of guessing. The
+repository has the server `tools`, which reads Snowflake with the login from `.env`. Shall I use it?" After a
+yes, run `connect add`, then `connect test <name>`. When the test fails, say in plain words what is missing
+and where the user sets it, and go on. A connection's tools load in the next conversation, so do not try to
+call them now.
 
 What to do with the answers:
 
 - Repository: `<Optimus CLI> repo add <name> "<path>"`; the user confirms the access. Read the
   repository's own CLAUDE.md, README and contribution guide and record its conventions. The repository
   joins the VS Code window opened from the `.code-workspace` file.
-- Database: run one harmless query, such as the current date. Recommend a read-only account: the hook
+- Database: once its tools are there, run one harmless query, such as the current date. Ask which environment
+  is production if the code does not say. Recommend a read-only account: the hook
   catches ordinary write statements, but only the database can truly refuse them.
 - Tickets: read the one ticket to prove it works.
 - Record the results in `knowledge/profile.md`, including the Access table. "Not yet" is a result too.
@@ -60,5 +92,6 @@ change an answer. List the other areas by name as not examined yet. With no code
 this; do not invent typical content.
 
 Finish in under ten lines: what is connected, what I can already do with it, and one next step that fits
-what the user has. Mention that `/optimus:init` picks up where it left off when new access arrives. Keep
+what the user has. If a connection was added, that next step is a new conversation in this folder with
+`/optimus:init`, which tries the connection with one harmless read. Mention that `/optimus:init` picks up where it left off when new access arrives. Keep
 gaps and questions for colleagues in the files and offer to show them.

@@ -19,11 +19,12 @@ import zipfile
 from pathlib import Path
 from xml.etree import ElementTree as ET
 
-VERSION = "0.3.0"
+VERSION = "0.4.0"
 MARKER = Path(".optimus") / "workspace.json"
 RUNTIME = Path(".optimus") / "runtime"
 DEFAULT_ROOT = "OptimusWorkspaces"
 RULES = "session-rules.md"
+RUNTIME_FILES = ("optimus.py", "connections.py", RULES)
 
 CLAIM_TYPES = {"expected", "implemented", "observed", "assumed"}
 CLAIM_STATUS = {"current", "disputed", "superseded"}
@@ -168,7 +169,7 @@ def install_runtime(ws, source):
     """Copy the CLI and the session rules into the workspace."""
     target = ws / RUNTIME
     target.mkdir(parents=True, exist_ok=True)
-    for name in ("optimus.py", RULES):
+    for name in RUNTIME_FILES:
         shutil.copyfile(source / name, target / name)
 
 
@@ -192,6 +193,8 @@ def write_settings(ws):
     settings["autoMemoryEnabled"] = False
     settings.setdefault("permissions", {})["additionalDirectories"] = [
         r["path"] for r in load(ws)["repos"].values()]
+    # Each of these was approved by the user when it was added.
+    settings["enabledMcpjsonServers"] = sorted(load(ws).get("connections", {}))
     write_json(path, settings)
 
 
@@ -266,6 +269,9 @@ def cmd_repo(a):
             raise UserError(f"No repository called {a.name}.")
         if cfg["task"] and cfg["task"]["repo"] == a.name:
             raise UserError("Close the open change task first.")
+        used = [n for n, c in cfg.get("connections", {}).items() if c.get("repo") == a.name]
+        if used:
+            raise UserError(f"Remove the connections that run from it first: {', '.join(used)}")
         del cfg["repos"][a.name]
         note = f"Repository {a.name} detached. Its files were not touched."
     write_json(ws / MARKER, cfg)
@@ -288,6 +294,14 @@ def cmd_language(a):
     cfg["language"] = a.code.lower()
     write_json(ws / MARKER, cfg)
     print(f"Language: {cfg['language']}")
+
+
+def cmd_connect(a):
+    try:
+        import connections
+    except ModuleNotFoundError:  # versions before 0.4 refresh only the files they know
+        raise UserError("The update is not finished. Run the same status --plugin command once more, then repeat this one.")
+    return connections.cmd_connect(a)
 
 
 def cmd_task(a):
@@ -336,6 +350,10 @@ def describe(ws):
         lines.append(f"Repository {name}: {repo['path']}{state}")
     if not cfg["repos"]:
         lines.append("Repository: none attached yet")
+    links = [f"{n} ({'server from ' + c['repo'] if c['kind'] == 'server' else c['kind'] + ', read-only'})"
+             for n, c in cfg.get("connections", {}).items()]
+    lines.append(f"Connections: {', '.join(links) or 'none'}" + (
+        " (tools mcp__<name>__*, loaded when a conversation starts)" if links else ""))
     lines.append(f"Change task: {cfg['task']['key']} open on {cfg['task']['repo']}" if cfg["task"]
                  else "Change task: none, repositories are read-only")
     disputed = sum(1 for c in claims.values() if c.get("status") == "disputed")
@@ -349,8 +367,8 @@ def cmd_status(a):
     ws = current_workspace()
     if a.plugin:
         source = Path(a.plugin) / "scripts"
-        if (source / "optimus.py").read_bytes() != (ws / RUNTIME / "optimus.py").read_bytes() or \
-                (source / RULES).read_bytes() != (ws / RUNTIME / RULES).read_bytes():
+        if any(not (ws / RUNTIME / n).is_file() or (source / n).read_bytes() != (ws / RUNTIME / n).read_bytes()
+               for n in RUNTIME_FILES):
             install_runtime(ws, source)
             print("Runtime refreshed from the installed plugin.")
             # Let the new version write its own settings and report its own state.
@@ -637,6 +655,12 @@ WRITERS = {"rm", "rmdir", "touch", "mkdir", "tee", "truncate", "chmod", "chown",
 COPIERS = {"cp", "copy", "copy-item", "cpi", "xcopy", "robocopy", "rsync", "install"}
 
 
+# Files that usually hold passwords. Templates of them do not.
+LOGIN_FILE = re.compile(r"(^|[\\/])(\.env|[\w-][\w.-]*\.env|\.env\.(?!.*(template|example|sample|dist))[\w.-]+|"
+                        r"connections\.toml|\.netrc|\.pgpass|id_rsa|[\w-]+\.(pem|p8))$", re.I)
+SHOWS_LOGIN = "This file may hold passwords, and its content would become part of the conversation."
+
+
 def under(path, folder):
     a, b = os.path.normcase(str(path)), os.path.normcase(str(folder))
     return a == b or a.startswith(b.rstrip("\\/") + os.sep)
@@ -684,7 +708,7 @@ class Guard:
                 "which opens a change task after the user agrees. Notes and drafts belong in the workspace.")
 
     def control(self, path):
-        return any(under(path, self.ws / p) for p in (".optimus", ".claude"))
+        return any(under(path, self.ws / p) for p in (".optimus", ".claude", ".mcp.json"))
 
     def known(self, path):
         config = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
@@ -716,6 +740,8 @@ class Guard:
                     reason = self.repo_write(name)
                     if reason:
                         return "deny", reason
+            if tool in {"Read", "Grep"} and LOGIN_FILE.search(str(path)):
+                return "ask", SHOWS_LOGIN
             if not self.known(path):
                 return "ask", f"{path} is outside this client's workspace and repositories."
         return None
@@ -724,7 +750,10 @@ class Guard:
         if re.search(r"optimus\.py[\"']?\s+(task\s+open|repo\s+add)\b", command):
             return "ask", ("This lets Claude edit files in the client repository until the task is closed."
                            if "task" in command else "This gives Claude access to another folder.")
-        cwd, uses_database = self.cwd, False
+        if re.search(r"optimus\.py[\"']?\s+connect\s+add\b", command):
+            return "ask", ("This lets Claude use an existing login. A server defined in a repository is that "
+                           "repository's code and runs with your access.")
+        cwd, uses_database, shows_login = self.cwd, False, False
         # Text passed to a command is content, not commands. A database client still gets all of it checked.
         for segment in split_commands(HEREDOC.sub(lambda m: m[3] or "", command)):
             words = tokens(segment)
@@ -741,6 +770,7 @@ class Guard:
                             return "deny", reason
             name = re.split(r"[\\/]", words[0])[-1].lower()
             name = re.sub(r"\.exe$", "", name)
+            shows_login |= name not in {"git", "ls", "dir", "test", "echo"} and any(LOGIN_FILE.search(w) for w in words[1:])
             uses_database |= name in DB_CLIENTS or "sqlite3" in words[1:3]
             if DB_BUILD.search(" ".join(words[:6])) and name not in {"echo", "grep", "rg", "cat"}:
                 return "ask", "This command changes objects in a database. Check the target environment."
@@ -758,6 +788,8 @@ class Guard:
                 reason = repo and self.repo_write(repo)
                 if reason:
                     return "deny", reason
+        if shows_login:
+            return "ask", SHOWS_LOGIN
         if uses_database:
             text = command
             for word in tokens(command):
@@ -910,6 +942,17 @@ def main(argv=None):
     p.add_argument("action", choices=["add", "remove"])
     p.add_argument("name", type=slugify)
     p.add_argument("path", nargs="?")
+    p = add("connect", cmd_connect, "find and reuse the repository's own access to databases and tickets")
+    p.add_argument("action", choices=["find", "add", "test", "remove"])
+    p.add_argument("name", nargs="?")
+    p.add_argument("--repo", help="attached repository")
+    p.add_argument("--server", help="add: MCP server defined in the repository")
+    p.add_argument("--file", help="add: configuration file, when several define that server")
+    p.add_argument("--type", choices=["snowflake", "jira"], help="add: read-only connection from existing login settings")
+    p.add_argument("--env-file", help="add: file with the login variables; without it, environment variables")
+    p.add_argument("--connection", help="add: name in Snowflake's own connections.toml")
+    p.add_argument("--set", action="append", metavar="ROLE=VARIABLE", help="add: which variable holds what")
+    p.add_argument("--python", help="add: interpreter to use")
     p = add("mode", cmd_mode, "switch onboarding explanations on or off")
     p.add_argument("mode", choices=["normal", "onboarding"])
     p = add("language", cmd_language, "remember the language to use with the user")

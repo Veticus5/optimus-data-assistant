@@ -33,6 +33,16 @@ CLAUDE.md is not loaded automatically; `init` reads it and records its conventio
 **Changing code is a task the user opens.** Asking at each edit trains people to click yes. One question
 per task is a decision. Database writes are asked every time, since they often cannot be undone.
 
+**Existing connections are run, not copied.** The workspace's `.mcp.json` points at `connections.py run NAME`, which
+reads the repository's current definition and starts it in the repository's folder. A copy would go stale, would
+duplicate any secret written in it, and Claude Code's `.mcp.json` has no documented way to set the folder. The hash
+of the definition is kept, so a pull cannot silently change which command is started. The code behind the command is not
+hashed: it changes with normal work, and the team already trusts it.
+
+**Own connectors only read, and only for Snowflake and Jira.** They exist for repositories that have a login but no
+server. For other platforms a command in a playbook does the same without code to maintain. To add one, write a
+class with `tools`, the matching methods and `check_login` in `connections.py`.
+
 **Claude's own memory is off in workspaces.** There is one place for client facts, and it can be checked.
 
 **Code claims carry a commit.** `check` compares the file with that commit and lists claims to read again,
@@ -52,7 +62,7 @@ When a new Claude model arrives, run the end-to-end test and try removing instru
 
 ## Tests
 
-`python -m unittest discover -s tests` checks isolation, read-only repositories, SQL detection and
+`python -m unittest discover -s tests` checks isolation, read-only repositories, connections, SQL detection and
 knowledge validation. It needs no Claude account.
 
 `python tests/e2e/guard_live.py [path to claude]` checks that a real Claude session is stopped by the hook
@@ -60,7 +70,8 @@ and that the question about a change task reaches the user, in three permission 
 protocol as the VS Code extension; pass the extension's own `claude.exe` to test that one.
 
 `python tests/e2e/interactive.py [path to claude]` plays a Polish-speaking user through `/optimus:init` and
-checks that it asks one question at a time, in Polish.
+checks that it asks one question at a time, in Polish, finds the server the invented repository already has, connects it
+after a yes without showing the login, and can use it in the next conversation.
 
 `python tests/e2e/run.py` runs real Claude sessions on two invented projects, a clinic with SQL
 procedures and an energy grid with Python and SQL models, with defects planted in both. It also gives the

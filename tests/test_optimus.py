@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CLI = ROOT / "plugin" / "scripts" / "optimus.py"
 sys.path.insert(0, str(CLI.parent))
 sys.dont_write_bytecode = True
+import connections  # noqa: E402
 import optimus  # noqa: E402
 
 
@@ -211,6 +212,141 @@ class Database(Base):
     def test_posting_asks(self):
         self.assertEqual(self.hook("mcp__jira__add_comment", {"comment": "hi"}), "ask")
         self.assertIsNone(self.hook("mcp__jira__get_issue", {"key": "T-1"}))
+
+
+SERVER = """import json, os, sys
+for line in sys.stdin:
+    m = json.loads(line)
+    if "id" in m:
+        r = {"tools": [{"name": os.environ["LEVEL"] + "_" + os.path.basename(os.getcwd()).replace(" ", "_")}]}
+        print(json.dumps({"id": m["id"], "result": r}), flush=True)
+"""
+DRIVER = """
+class Cursor:
+    description = [("A",)]
+    def execute(self, sql): self.sql = sql
+    def fetchmany(self, n): return [("ann", "reader", "db", "today")] * min(n, 5)
+    def close(self): pass
+class Connection:
+    def is_closed(self): return False
+    def cursor(self): return Cursor()
+def connect(**settings):
+    if settings["token"] != "CANARY-PAT" or "password" in settings: raise ValueError("bad " + settings["token"])
+    return Connection()
+"""
+
+
+class Connections(Base):
+    def setUp(self):
+        self.config = self.repo / ".mcp.json"
+        self.env = self.repo / "tools" / "login.env"
+        self.env.parent.mkdir(exist_ok=True)
+        self.write("CANARY-PAT")
+        (self.repo / "tools" / "server.py").write_text(SERVER)
+        self.define("high")
+
+    def write(self, token):
+        self.env.write_text(f"export SNOWFLAKE_ACCOUNT=acme\nSNOWFLAKE_USER='ann'\nSNOWFLAKE_PAT={token}  # mine\n"
+                            "SNOWFLAKE_PASSWORD=CANARY-PWD\nSNOWFLAKE_ROLE=\nJIRA_BASE_URL=http://jira.example.com\n"
+                            "JIRA_EMAIL=ann@example.com\nJIRA_API_TOKEN=CANARY-JIRA\n")
+
+    def define(self, level):
+        self.config.write_text(json.dumps({"mcpServers": {"tools": {
+            "command": sys.executable, "args": ["tools/server.py", "--token", "CANARY-ARG"],
+            "env": {"LEVEL": "${OPTIMUS_TEST_LEVEL:-" + level + "}", "KEY": "CANARY-KEY"}}}}))
+
+    def connect(self, *args):
+        done = run(self.a, "connect", *args)
+        self.assertNotIn("CANARY", done.stdout + done.stderr)
+        return done
+
+    def test_find_names_logins_and_never_shows_values(self):
+        out = self.connect("find").stdout
+        for expected in ("- tools (.mcp.json)", "--token ***", "sets LEVEL, KEY", "tools/login.env (filled in)",
+                         "empty: SNOWFLAKE_ROLE", "- Jira: tools/login.env"):
+            self.assertIn(expected, out)
+
+    def test_repository_server_runs_from_the_repository_without_a_trace(self):
+        before = optimus.fingerprint(self.repo)
+        self.assertEqual(self.connect("add", "Tools", "--repo", "main", "--server", "tools").returncode, 0)
+        done = self.connect("test", "tools")
+        self.assertIn("Tools: high_client_repo", done.stdout, done.stderr)
+        self.assertEqual(optimus.fingerprint(self.repo), before)
+        for path in self.a.rglob("*"):
+            if path.is_file():
+                self.assertNotIn("CANARY", path.read_text(encoding="utf-8"), path)
+        self.assertEqual(list(json.loads((self.a / ".mcp.json").read_text())["mcpServers"]), ["tools"])
+        self.assertEqual(json.loads((self.a / ".claude/settings.json").read_text())["enabledMcpjsonServers"], ["tools"])
+        self.assertIn("Remove the connections", run(self.a, "repo", "remove", "main").stderr)
+        self.define("low")  # a pull brings another definition: it needs a new approval
+        self.assertIn("changed since", self.connect("test", "tools").stdout)
+        self.connect("remove", "tools")
+        self.assertEqual(json.loads((self.a / ".mcp.json").read_text())["mcpServers"], {})
+
+    def test_existing_login_becomes_a_read_only_connection(self):
+        package = Path(self.tmp.name) / "fake" / "snowflake"
+        (package / "connector").mkdir(parents=True, exist_ok=True)
+        (package / "__init__.py").write_text("")
+        (package / "connector" / "__init__.py").write_text(DRIVER)
+        with unittest.mock.patch.dict(os.environ, PYTHONPATH=str(package.parent)):
+            done = self.connect("add", "wh", "--type", "snowflake", "--repo", "main", "--env-file", "tools/login.env")
+            self.assertEqual(done.returncode, 0, done.stderr)
+            self.assertIn("user ann, role reader", self.connect("test", "wh").stdout)
+            self.write("CANARY-OLD")  # the driver repeats the token in its error message
+            self.assertIn("Login failed", self.connect("test", "wh").stdout)
+        self.assertIn("https://", self.connect("add", "jira", "--type", "jira", "--repo", "main", "--env-file",
+                                               "tools/login.env").stdout + self.connect("test", "jira").stdout)
+        self.connect("remove", "wh")
+        self.connect("remove", "jira")
+
+    def test_own_connection_refuses_writes(self):
+        service = connections.Snowflake({"vars": {}}, {})
+        for sql in ("delete from t", "with x as (select 1) insert into t select * from x", "use role admin", "/* select */ drop table t"):
+            with self.assertRaises(optimus.UserError):
+                service.query(sql)
+
+    def test_jira_reads_a_ticket_and_keeps_the_token_home(self):
+        import http.server
+        import threading
+        seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.path, self.headers["Authorization"]))
+                moved = "/search" in self.path
+                self.send_response(302 if moved else 200)
+                self.send_header("Location", "/elsewhere")
+                self.end_headers()
+                if not moved:
+                    self.wfile.write(json.dumps({"key": "AB-1", "fields": {"summary": "Wrong total", "status": {"name": "Open"},
+                                                 "comment": {"comments": [{"body": "see report"}]}}}).encode())
+
+            def log_message(self, *_):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            jira = connections.Jira({"vars": {"url": "U", "token": "T"}},
+                                    {"U": f"http://127.0.0.1:{server.server_port}", "T": "abc"})
+            issue = jira.get_issue("AB-1")
+            self.assertEqual((issue["status"], issue["comments"][0]["text"]), ("Open", "see report"))
+            with self.assertRaises(optimus.UserError):
+                jira.search_issues("project = AB")
+            self.assertFalse(any("elsewhere" in path for path, _ in seen))
+        finally:
+            server.shutdown()
+            server.server_close()
+
+    def test_connecting_and_opening_login_files_asks(self):
+        cli = self.a / ".optimus/runtime/optimus.py"
+        self.assertEqual(self.bash(f'python "{cli}" connect add wh --type jira --env-file .env'), "ask")
+        self.assertIsNone(self.bash(f'python "{cli}" connect find'))
+        self.assertEqual(self.hook("Read", {"file_path": str(self.env)}), "ask")
+        self.assertEqual(self.bash(f'cat "{self.env}"'), "ask")
+        self.assertIsNone(self.hook("Read", {"file_path": str(self.repo / ".env.template")}))
+        self.assertIsNone(self.bash(f'cat "{self.repo}/.env.example"'))
+        self.assertEqual(self.hook("Write", {"file_path": str(self.a / ".mcp.json"), "content": "{}"}), "deny")
 
 
 class Knowledge(Base):

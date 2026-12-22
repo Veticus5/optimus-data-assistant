@@ -43,6 +43,9 @@ what one row means, keys, filters, scheduled order and surprising logic as `impl
 file and commit (`git rev-parse HEAD`). Then compare with the `expected` claims: each difference is
 a finding worth more than the description. Dynamic SQL and calls you could not follow are gaps.
 
+**New access.** For a repository that is not attached yet, or a database or ticket system that is not
+connected, follow the research and connection part of `/optimus:init` first.
+
 **Database.** Check that objects exist and match the code, since deployed procedures can differ
 from the repository. Measure what the claims depend on: is the key unique, how many rows, how
 fresh, which status values really occur. Record these as `observed` with environment and date.

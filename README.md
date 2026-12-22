@@ -40,7 +40,8 @@ you use a command.
 2. In VS Code choose File > Open Workspace from File and pick `acme.code-workspace` in that folder. Trust
    it, open the Claude panel and run `/optimus:init` again. It takes you through five
    short questions, one at a time: repository, documents, database, tickets, first topic. Each says what to
-   give and why, and "not yet" is always an answer.
+   give and why, and "not yet" is always an answer. Before it asks about the database and tickets, it looks in
+   the repository for the way your team already connects and proposes to use that.
 3. It learns one business area, the one your first ticket is about.
 4. Start: `/optimus:ticket ABC-123`, or paste the ticket.
 
@@ -58,6 +59,21 @@ One VS Code window shows both folders:
 When Claude should change code, use `/optimus:change`. After your yes it edits the repository files
 directly and you see the diff in Source Control. If Claude is started in the repository alone, Optimus
 is not active there.
+
+## Databases and tickets
+
+Optimus reuses what the repository already has. It looks for MCP servers (Claude, Cursor, VS Code, Codex,
+Gemini), files with login settings, dbt profiles and scripts that connect.
+
+| Found in the repository | What you get after your yes |
+| --- | --- |
+| An MCP server | The same server, run from the repository with its own login. Pulls update it; if its definition changes, Optimus asks you to approve it again |
+| A Snowflake or Jira login without a server | A small read-only connection made from that login. Snowflake needs a Python with `snowflake-connector-python` |
+| Another platform or a script | Optimus uses that command and writes down how, in `playbooks/` |
+
+New tools appear in the next conversation. Logins stay in their files: Optimus stores the name of the file and
+of the variables, never the values. A server from a repository is that team's code and runs with your access, so
+add it only for repositories you trust. Several servers can write as well; Optimus asks before each write.
 
 ## Where you can use it
 
