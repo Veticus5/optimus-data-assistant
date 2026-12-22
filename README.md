@@ -12,12 +12,12 @@ you work for that client, and never in this repository or the client's.
 You need Claude Code 2.1.295 or newer, Git, and Python 3.9 or newer (Python must be on the PATH; no
 packages are needed). Install once per machine.
 
-**VS Code** (main target). Type `/plugins` in the Claude panel, add the marketplace
+**VS Code.** Type `/plugins` in the Claude panel, add the marketplace
 `Veticus5/optimus-data-assistant`, then install `optimus` for your user. The `claude` command is not
 needed.
 
-**Desktop app.** In a local Code session: **+** next to the prompt box, then **Plugins**. It shares the
-installation with VS Code on the same machine.
+**Desktop app, Code tab.** Uses what you installed in VS Code or the terminal on the same machine, and the
+other way round.
 
 **Terminal.** `claude plugin install optimus --marketplace Veticus5/optimus-data-assistant`
 
@@ -44,10 +44,20 @@ From then on, always talk to Claude in the window with the client's folder. Open
 in a second window to read and review code; Claude reaches it from the first one. If Claude is started in
 the repository instead, Optimus and its protections are not active there.
 
-| Where | Works |
+## Where you can use it
+
+| Where | What works |
 | --- | --- |
-| VS Code, desktop app (local session), terminal | Yes, with the same client folder |
-| Claude in the browser, cloud sessions | No. They have neither the client folder nor the plugin. Remote Control can continue a local session in the browser |
+| VS Code panel | Everything |
+| Desktop app, Code tab, local session on the client's folder | Everything, with the same knowledge. Good for architecture talks too: choose Plan mode and Claude reads and discusses without changing anything |
+| Terminal | Everything |
+| Desktop app or browser, regular chat | The skills can be installed there, but the protections are not known to run, so do not connect a client's folder. For a general discussion, attach a briefing from `outputs/` if the client allows it |
+| Cloud Code sessions | Not supported: they have neither the client's folder nor the plugin |
+
+To bring conclusions from a chat back, paste them or save them to `sources/inbox/` and use
+`/optimus:learn`.
+
+## Commands
 
 | Command | What it does |
 | --- | --- |
